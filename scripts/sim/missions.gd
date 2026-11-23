@@ -152,8 +152,8 @@ const LIST := [
 			pressure = { facil = 0.7 }, # Recruta mais leve; Soldado/Veterano no padrão
 			# enxame contínuo por várias frentes desde o começo (2 grupos por onda); sem ninhos, 3 grupos e mais rápido
 			hordes = { start = 10.0, interval = 3.8, min_interval = 1.0, size_min = 3, size_max = 5, groups = 2,
-				edges = "nwe", mother_chance = 0.1, growth = 0.35,
-				after_nests = { interval = 2.4, min_interval = 0.8, groups = 3, growth = 0.45 } } },
+				edges = "nwe", mother_chance = 0.1, growth = 0.315, # crescimento −10% (playtest 2026-11-23)
+				after_nests = { interval = 2.4, min_interval = 0.8, groups = 3, growth = 0.405 } } },
 		map = [
 			"........................................",
 			".....N.....^^.......N......^^...........",
