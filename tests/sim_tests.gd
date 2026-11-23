@@ -28,6 +28,8 @@ func run(m: Node) -> void:
 	_test_hold_quota()
 	_test_hordes_spawn()
 	_test_player_scale()
+	_test_support_bar()
+	_test_continue_squad()
 	_test_area_secure()
 	_test_turret_manned()
 	_test_mother_mortar_and_brood()
@@ -314,6 +316,61 @@ func _test_player_scale() -> void:
 	hard.queue_free()
 
 
+## Barra de apoio: gasta mérito, respeita recarga e falta de mérito, e chega pela entrada do jogador.
+func _test_support_bar() -> void:
+	var w := _new_world(_idx("m1"))
+	_god(w)
+	var c: Commander = w.commanders[0]
+	w.merit = 1000
+	var veh := w.vehicles.size()
+	check(w.call_support(c, "squad"), "apoio 'squad' não foi chamado com mérito de sobra")
+	check(w.merit == 1000 - int(Bal.SUPPORT.squad.cost), "mérito não foi descontado")
+	check(w.vehicles.size() > veh or w.soldiers.size() > 0, "o esquadrão de apoio não veio")
+	check(not w.call_support(c, "squad"), "apoio chamado de novo durante a recarga")
+	check(w.support_state("squad") == "cooldown", "estado da recarga errado")
+	_run(w, float(Bal.SUPPORT.squad.cooldown) + 0.5, false)
+	check(w.support_state("squad") == "ok", "recarga não terminou")
+	var g := c.grenades
+	# pela entrada (CmdInput): o contador de apoio mudou → chama
+	var prev := CmdInput.new()
+	var cmd := prev.copy()
+	cmd.support_set = Bal.SUPPORT.order.find("grenades")
+	cmd.support_n = 1
+	var back := CmdInput.decode(cmd.encode())
+	check(back.support_set == cmd.support_set and back.support_n == 1, "apoio não sobrevive ao encode/decode")
+	back.apply_to(c, prev)
+	w.update(1.0 / 60.0)
+	check(c.grenades == mini(Bal.COMMANDER.max_grenades, g + Bal.PICKUPS.grenade_pack), "granadas do apoio não chegaram")
+	w.merit = 10
+	check(not w.call_support(c, "airstrike"), "ataque aéreo chamado sem mérito")
+	check(w.merit == 10, "mérito gasto num apoio recusado")
+	w.queue_free()
+
+
+## Continuar depois da derrota traz um esquadrão junto de cada comandante.
+func _test_continue_squad() -> void:
+	var w := _new_world(_idx("m1"), 2)
+	for s in w.soldiers:
+		w.kill_human(s)
+	for c in w.commanders:
+		w.kill_human(c)
+	w.troops = 0
+	_run(w, 1.0, false)
+	check(w.outcome == "defeat", "sem tropas e sem comandantes deveria perder")
+	w.continue_after_defeat(Bal.DIFFICULTY.normal.troops)
+	check(w.outcome == "", "continuar não limpou o resultado")
+	for c in w.commanders:
+		check(not c.dead, "comandante não voltou no continuar")
+		var near := 0
+		for s in w.soldiers:
+			if s.pid == c.pid and s.position.distance_to(c.position) < 80.0:
+				near += 1
+		check(near >= int(Bal.SUPPORT.continue_squad), "esquadrão de apoio não pousou junto do P%d (%d)" % [c.pid + 1, near])
+	_run(w, 2.0, false)
+	check(w.outcome == "", "perdeu de novo logo depois de continuar")
+	w.queue_free()
+
+
 func _test_area_secure() -> void:
 	var w := _new_world(_idx("m3"))
 	_god(w)
@@ -440,7 +497,7 @@ func _test_cmd_input_roundtrip() -> void:
 	c.order_set_n = 9
 	c.seq = 65534
 	var d := CmdInput.decode(c.encode())
-	check(c.encode().size() == CmdInput.SIZE and CmdInput.SIZE == 8, "CmdInput não tem 8 bytes")
+	check(c.encode().size() == CmdInput.SIZE and CmdInput.SIZE == 10, "CmdInput não tem 10 bytes")
 	check(d.seq == 65534, "CmdInput: número de sequência não sobreviveu")
 	check(CmdInput.seq_newer(1, 65534) and not CmdInput.seq_newer(65534, 1) and not CmdInput.seq_newer(5, 5),
 		"CmdInput: comparação cíclica de sequência errada")

@@ -23,6 +23,7 @@ var in_strafe := false
 var in_grenade := false
 var in_order_next := false
 var in_order_set := ""
+var in_support := "" # pedido da barra de apoio neste quadro (chave de Bal.SUPPORT)
 
 
 func setup(w: World, player_id: int) -> void:
@@ -87,9 +88,13 @@ func tick(dt: float) -> void:
 		world.projectiles.throw_grenade(position + Vector2(0, -14), dest, Bal.GRENADE.flight_time, false)
 		world.sfx("throw", position.x)
 
+	if in_support != "":
+		world.call_support(self, in_support)
+
 	in_order_next = false
 	in_order_set = ""
 	in_grenade = false
+	in_support = ""
 
 
 static func shot_sound(weapon_key: String) -> String:

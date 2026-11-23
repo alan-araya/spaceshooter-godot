@@ -21,13 +21,15 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   `--noray-relay` força o relay, `--net-menu` abre a tela de rede.
 - Visual: `-- --gfx=alto|medio|baixo`, `-- --seed=N` (screenshot repetível), `-- --shot-all=PASTA --shot-after=8`
   (as seis missões numa janela só). `-- --fx-demo=SEG` dispara uma explosão ao lado do P1 e
-  `-- --hurt-demo=SEG` o aviso de dano, para screenshot (só visual). Relevo dos sprites:
+  `-- --hurt-demo=SEG` o aviso de dano, para screenshot (só visual); `-- --support-demo=SEG` dá mérito e chama
+  um esquadrão (barra de apoio em recarga). Relevo dos sprites:
   `python -I tools/build_normals.py` (rode depois de mudar um sprite). Muros: `python -I tools/build_structures.py`.
   Estruturas 3D (gerador, metralhadora, relé): `python -I tools/build_props.py` (roda o Blender sem janela;
   caminho na variável BLENDER). Depois de gerar PNG novo: `godot --headless --path . --import`.
   FPS: `godot --path . --disable-vsync --print-fps -- --mission=5 --autostart --seed=11 --quit-after=40 > fps.txt 2>&1`
   (sempre para arquivo: pelo pipe o número sai errado).
-- Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon]`
+- Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar]`
+  (`support_bar`: ícones da barra de apoio; a redução final para 64 px é no PhotoCraft, veja a docstring)
   (`icon` gera `icon.png` e `icon.ico` na raiz).
 - Build de Windows (um .exe só, tela cheia, ícone): `bash tools/build_windows.sh <pasta> [commit]`. Usa o preset
   `Windows Desktop` de `export_presets.cfg` (versionado; é o mesmo do Projeto → Exportar) e os modelos de exportação

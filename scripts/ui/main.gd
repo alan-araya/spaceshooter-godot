@@ -10,6 +10,7 @@ extends Node
 ##   --seed=N   semente fixa da missão (screenshots e medições repetíveis)
 ##   --fx-demo=SEG   aos SEG segundos dispara efeitos de explosão ao lado do P1 (só visual, para screenshot)
 ##   --hurt-demo=SEG   aos SEG segundos dispara o aviso de dano na tela
+##   --support-demo=SEG   aos SEG segundos dá mérito e chama um esquadrão (screenshot da barra de apoio)
 ##   --test [--probe] [--timeline=m3]   testes headless
 ##   --shot=arquivo.png --shot-after=SEG --quit-after-shot   screenshot
 ##   --shot-all=PASTA [--shot-after=SEG]   uma janela só: joga cada missão SEG segundos e salva mN.png
@@ -771,18 +772,10 @@ func _result_buttons_net(box: VBoxContainer, win: bool) -> void:
 	(first if first != null else leave).grab_focus.call_deferred()
 
 
-## Continue: mesma missão, mesmo estado, com tropas repostas.
+## Continue: mesma missão, mesmo estado, tropas repostas e um esquadrão de apoio pousando com cada comandante.
 func _continue_mission() -> void:
 	_clear_ui()
-	world.outcome = ""
-	world.outcome_timer = 0.0
-	world.troops = Bal.DIFFICULTY[Game.difficulty].troops
-	if world.generator != null and world.generator.dead:
-		world.generator.dead = false
-		world.generator.hp = world.generator.max_hp * 0.5
-	for c in world.commanders:
-		c.respawn_timer = 0.0
-	world.toast("TOAST_CONTINUE", UiKit.AMBER)
+	world.continue_after_defeat(Bal.DIFFICULTY[Game.difficulty].troops)
 	screen = Screen.PLAYING
 
 
@@ -889,6 +882,10 @@ func _fx_demo() -> void:
 	if args.has("hurt-demo") and world.time >= float(args["hurt-demo"]):
 		args.erase("hurt-demo")
 		stage.add_hurt(1.0)
+	if args.has("support-demo") and world.time >= float(args["support-demo"]):
+		args.erase("support-demo")
+		world.merit += Bal.SUPPORT.squad.cost + 30
+		world.call_support(world.commanders[0], "squad")
 
 
 ## Pulso vermelho na tela quando um comandante DESTE jogador perde vida (só leitura do estado).

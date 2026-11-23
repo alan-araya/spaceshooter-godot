@@ -134,6 +134,7 @@ func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -
 	w.time = lerpf(s0.time, s1.time, a)
 	w.troops = s0.troops
 	w.merit = s0.merit
+	w.support_cd = s0.support_cd.duplicate()
 	w.outcome = s0.outcome
 	w.outcome_reason = s0.reason
 	w.replica_objective = s0.objective

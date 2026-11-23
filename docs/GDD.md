@@ -89,6 +89,10 @@ a troca de arte 2D → 3D não toque na lógica (ver §8).
   munição; linha 2 com **um ícone por granada** e a **ordem atual** (Normal / Atacar / Defender / Seguir) à direita.
 - **Topo direita**: méritos da missão.
 - **Rodapé**: texto do objetivo e progresso (ex.: "Ninhos 1/3 · Insetos 42").
+- **Barra de apoio** (topo direita, à esquerda do mérito): só ícone + número (o número é a tecla 1–4; no controle,
+  direcional ↑ → ↓ ←). Pronto = borda âmbar; recarga = varredura escura com os segundos; sem mérito = apagado e
+  número vermelho. Nada fica por cima do mapa (um primeiro conceito no rodapé foi descartado no playtest de
+  2026-11-22; está em `art_src/codex/support_bar/`).
 - Mensagens (*toasts*) logo abaixo da faixa superior (no máximo 3): "REFORÇOS!", "HORDA SE APROXIMANDO!".
 - Marcador colorido "P1..P4" acima de cada comandante.
 
@@ -97,7 +101,8 @@ a troca de arte 2D → 3D não toque na lógica (ver §8).
 
 ### 3.6 Resultado
 - Vitória/derrota, motivo, estatísticas (abates, matriarcas, ninhos, flores, tropas perdidas, tempo),
-  méritos ganhos. Na derrota: **Continuar (custa 150 méritos)**, Tentar de novo, Menu.
+  méritos ganhos. Na derrota: **Continuar (custa 150 méritos)**, Tentar de novo, Menu. Continuar repõe as
+  tropas, traz os comandantes de volta na hora e pousa um esquadrão de apoio (5 soldados) junto de cada um.
 
 ---
 
@@ -173,6 +178,19 @@ IA da **matriarca** (aranha grande):
 | Canhão de plasma | 30 tiros perfurantes com explosão |
 | Granadas | +3 granadas (máx. 9) |
 
+### 4.5.1 Barra de apoio (mérito)
+O esquadrão gasta o **mérito da missão** (o mesmo do canto superior direito; o que sobra vai para a carreira no
+fim) para chamar ajuda a qualquer momento. Recarga compartilhada pelo esquadrão. Números em `Bal.SUPPORT`.
+
+| Apoio | Custo | Recarga | Efeito (o mesmo do item do mapa) |
+|---|---|---|---|
+| Novo esquadrão | 80 | 30 s | buggies trazem 6 soldados até quem chamou |
+| Blindado | 120 | 60 s | robô aliado com canhão |
+| Granadas | 25 | 8 s | +3 granadas para quem chamou |
+| Ataque aéreo | 100 | 45 s | nave solta 4 soldados e bombardeia a faixa com mais insetos |
+
+Em rede, o pedido vai no comando do jogador (`CmdInput.support_set/support_n`) e a recarga volta no snapshot.
+
 ### 4.6 Tipos de missão (data-driven)
 `eliminate` (limpar ninhos e insetos), `nests` (destruir ninhos), `switches` (religar relés ficando
 2 s parado em cima), `survive` (proteger o gerador até a evacuação), `hold` (proteger o gerador até abater
@@ -222,14 +240,14 @@ P3/P4 = controles; os controles que sobram vão para P1 e depois P2; se faltar c
 primeiro. O briefing mostra quem ficou com o quê.
  (remapeáveis via `InputMap`, ações `pN_*`)
 
-| Jogador | Mover | Fogo | Ordem | Granada | Travar mira |
-|---|---|---|---|---|---|
-| P1 | W A S D | Espaço / J | Q / K | E / L | Shift esq. |
-| P2 | Setas | Numpad 0 | Numpad 1 | Numpad 2 | Numpad 3 |
-| P3 | Controle 1 | A / RT | LB (ou X) | RB (ou B) | LT |
-| P4 | Controle 2 | A / RT | LB (ou X) | RB (ou B) | LT |
+| Jogador | Mover | Fogo | Ordem | Granada | Travar mira | Apoio |
+|---|---|---|---|---|---|---|
+| P1 | W A S D | Espaço / J | Q / K | E / L | Shift esq. | 1 2 3 4 |
+| P2 | Setas | Numpad 0 | Numpad 1 | Numpad 2 | Numpad 3 | Numpad 4–7 |
+| P3 | Controle 1 (analógico) | A / RT | LB (ou X/Y) | RB (ou B) | LT | direcional ↑ → ↓ ← |
+| P4 | Controle 2 (analógico) | A / RT | LB (ou X/Y) | RB (ou B) | LT | direcional ↑ → ↓ ← |
 
-Com 1 jogador, o controle 1 também comanda o P1. Teclas 1–4 escolhem a ordem direto. Esc/Start pausa.
+Com 1 jogador, o controle 1 também comanda o P1. F1–F4 escolhem a ordem direto (1–4 são a barra de apoio). Esc/Start pausa.
 
 ---
 

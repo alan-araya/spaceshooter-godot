@@ -63,8 +63,9 @@ func _draw() -> void:
 	var t := int(world.time)
 	_text(Vector2(106, 38), "%d:%02d" % [t / 60, t % 60], 16, UiKit.TEXT)
 	# painéis dos jogadores
-	var pw := 214.0
 	var x0 := 220.0
+	var room := W - 90.0 - Bal.SUPPORT.order.size() * (SUPPORT_SLOT + 4) - 8.0 - x0
+	var pw := minf(214.0, room / maxf(1.0, world.commanders.size()) - 8.0)
 	for c in world.commanders:
 		var r := Rect2(x0 + c.pid * (pw + 8), 6, pw, 36)
 		var col: Color = Bal.PLAYER_COLORS[c.pid]
@@ -92,10 +93,11 @@ func _draw() -> void:
 		var hk: float = c.hp / c.max_hp
 		draw_rect(Rect2(r.end.x - 52, r.position.y + 8, 44, 6), Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(r.end.x - 52, r.position.y + 8, 44 * hk, 6), Color("7dff6b") if hk > 0.4 else Color("ff5a5a"))
-	# méritos
-	_panel(Rect2(W - 150, 6, 142, 36))
-	_text(Vector2(W - 140, 22), L.t("HUD_MERIT"), 11, UiKit.DIM)
-	_text(Vector2(W - 140, 38), str(world.merit), 18, UiKit.AMBER)
+	# méritos e, à esquerda, a barra de apoio
+	_panel(Rect2(W - 84, 6, 76, 36))
+	_text(Vector2(W - 76, 22), L.t("HUD_MERIT"), 11, UiKit.DIM)
+	_text(Vector2(W - 76, 38), str(world.merit), 18, UiKit.AMBER)
+	_draw_support(W - 90)
 	# rodapé
 	var by := float(Bal.HUD_TOP + Bal.WORLD_H)
 	draw_rect(Rect2(0, by, W, Bal.HUD_BOTTOM), Color("1b1d22"))
@@ -103,6 +105,56 @@ func _draw() -> void:
 	_text(Vector2(14, by + 22), L.t("HUD_OBJECTIVE", {text = world.objective_text()}), 15, UiKit.AMBER)
 	var mname := L.t(world.mission.name)
 	_text(Vector2(W - 14 - _font.get_string_size(mname, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, by + 22), mname, 14, UiKit.DIM)
+
+
+
+
+
+const SUPPORT_ICONS := "res://assets/ui/support_icons.png" # 4 ícones de 64 px lado a lado (Bal.SUPPORT.order)
+const SUPPORT_SLOT := 38.0
+var _sup_tex: Texture2D
+
+
+## Barra de apoio na faixa de cima, à esquerda do mérito: ícone + número (tecla 1–4 / direcional ↑→↓←).
+## Recarga = varredura escura com os segundos; sem mérito = apagado e número vermelho.
+func _draw_support(right: float) -> void:
+	if _sup_tex == null and ResourceLoader.exists(SUPPORT_ICONS):
+		_sup_tex = load(SUPPORT_ICONS)
+	var order: Array = Bal.SUPPORT.order
+	for i in order.size():
+		var kind: String = order[i]
+		var info: Dictionary = Bal.SUPPORT[kind]
+		var r := Rect2(right - (order.size() - i) * (SUPPORT_SLOT + 4), 5, SUPPORT_SLOT, SUPPORT_SLOT)
+		var cd: float = float(world.support_cd.get(kind, 0.0))
+		var poor: bool = world.merit < int(info.cost)
+		var ready := cd <= 0.0 and not poor
+		draw_rect(r, Color("2c3038"))
+		if _sup_tex != null:
+			draw_texture_rect_region(_sup_tex, r.grow(-2), Rect2(i * 64, 0, 64, 64), Color.WHITE if not poor else Color(0.4, 0.4, 0.4))
+		if cd > 0.0:
+			_wipe(r.get_center(), SUPPORT_SLOT * 0.5 - 2.0, clampf(cd / float(info.cooldown), 0.0, 1.0))
+			var cs := str(ceili(cd))
+			var cw := _font.get_string_size(cs, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			_text(r.get_center() + Vector2(-cw * 0.5, 5), cs, 14, Color.WHITE)
+		draw_rect(r, UiKit.AMBER if ready else Color("4a505b"), false, 1.0)
+		# número = tecla
+		var nb := Rect2(r.position + Vector2(-3, -2), Vector2(13, 14))
+		draw_rect(nb, Color("15171b"))
+		draw_rect(nb, UiKit.AMBER if ready else Color("6a7280"), false, 1.0)
+		draw_string(_font, nb.position + Vector2(3, 11), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			UiKit.AMBER if ready else (Color("ff7b6b") if poor else Color("c9ced4")))
+
+
+## Varredura de recarga: setor escuro de `k` (1 = cheio) a partir do topo, no sentido horário.
+func _wipe(c: Vector2, r: float, k: float) -> void:
+	if k <= 0.0:
+		return
+	var pts := PackedVector2Array([c])
+	var steps := maxi(3, ceili(32 * k))
+	for j in steps + 1:
+		var a := -PI * 0.5 + TAU * k * float(j) / float(steps)
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	draw_colored_polygon(pts, Color(0, 0, 0, 0.62))
 
 
 func _panel(r: Rect2) -> void:
