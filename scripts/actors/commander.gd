@@ -37,6 +37,7 @@ func setup(w: World, player_id: int) -> void:
 	invuln = Bal.TROOPS.respawn_invuln
 	face = -PI / 2.0
 	Art.apply(visual, "soldier")
+	visual.material = Art.team_material("soldier", Bal.PLAYER_COLORS[pid % Bal.PLAYER_COLORS.size()]) # uniforme na cor do jogador
 
 
 func tick(dt: float) -> void:

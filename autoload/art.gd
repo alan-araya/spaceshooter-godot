@@ -29,6 +29,9 @@ var _tex := {}
 var _img := {}
 
 
+var _mats := {}
+
+
 func tex(key: String) -> Texture2D:
 	if _tex.has(key):
 		return _tex[key]
@@ -142,6 +145,38 @@ func soft_dot() -> Texture2D:
 				i.set_pixel(x, y, Color(1, 1, 1, ceilf(k * k * 4.0) / 4.0 if k > 0.0 else 0.0))
 		_soft = ImageTexture.create_from_image(i)
 	return _soft
+
+
+## Máscara do tecido do uniforme (verde-oliva) do sprite `key`, calculada da própria imagem: R = 1 no tecido,
+## 0 em pele, botas, cabelo e arma (escura). Acompanha o sprite sozinha quando a arte muda.
+func uniform_mask(key: String) -> Texture2D:
+	var mk := key + "#uniform"
+	if _tex.has(mk):
+		return _tex[mk]
+	var src := image(key)
+	var m := Image.create(src.get_width(), src.get_height(), false, Image.FORMAT_L8)
+	for y in src.get_height():
+		for x in src.get_width():
+			var c := src.get_pixel(x, y)
+			var hue := c.h * 360.0
+			var on := c.a > 0.5 and hue >= 48.0 and hue <= 110.0 and c.s >= 0.18 and c.v >= 0.30
+			m.set_pixel(x, y, Color(1, 1, 1) if on else Color(0, 0, 0))
+	var t := ImageTexture.create_from_image(m)
+	_tex[mk] = t
+	return t
+
+
+## Material com a cor do jogador no uniforme (comandantes). Um por cor.
+func team_material(key: String, color: Color) -> ShaderMaterial:
+	var mk := "%s#team#%s" % [key, color.to_html()]
+	if _mats.has(mk):
+		return _mats[mk]
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/team_color.gdshader")
+	mat.set_shader_parameter("mask", uniform_mask(key))
+	mat.set_shader_parameter("team", color)
+	_mats[mk] = mat
+	return mat
 
 
 ## Material para desenhos sem mapa de relevo (formas, decalques, partículas).

@@ -26,7 +26,9 @@ extends RefCounted
 ## settings.nest_rate: multiplicador da taxa dos ninhos da missão.
 ## settings.troops_bonus: tropas extras na contagem inicial. settings.hordes.growth: crescimento por minuto
 ##   (padrão Bal.HORDES.growth_per_min). settings.hordes.min_interval: menor intervalo entre hordas
-##   (padrão Bal.HORDES.min_interval).
+##   (padrão Bal.HORDES.min_interval). settings.hordes.groups: grupos por onda, cada um por uma borda (padrão 1).
+## settings.hordes.after_nests = { ...campos de hordes }: quando todos os ninhos caem, a colmeia se enfurece e
+##   estes valores substituem os de hordes (ex.: fluxo contínuo por todas as bordas até o fim da defesa).
 ## settings.pressure = { normal = x, dificil = y }: multiplicador das hordas da missão por dificuldade
 ##   (frequência desde o início, crescimento por minuto e menor intervalo). Ausente = 1.
 
@@ -109,7 +111,10 @@ const LIST := [
 		],
 		objective = { type = "survive", time = 210.0, text = "M3_OBJ" },
 		settings = { max_flowers = 2, ambush = true, pickup_interval = 0.8,
-			hordes = { start = 40.0, interval = 13.0, size_min = 3, size_max = 5, edges = "nsew" } },
+			hordes = { start = 40.0, interval = 13.0, size_min = 3, size_max = 5, edges = "nsew",
+				# sem ninhos a missão ficava fácil: enxame contínuo por todas as bordas até a evacuação
+				after_nests = { start = 0.0, interval = 3.0, min_interval = 1.1, size_min = 2, size_max = 4, groups = 2,
+					growth = 0.3, mother_chance = 0.03 } } },
 		map = [
 			".......................^^...............",
 			"..N...........,,,.................N.....",
@@ -142,9 +147,13 @@ const LIST := [
 			"M4_BRIEF_4",
 			"M4_BRIEF_5",
 		],
-		objective = { type = "hold", kills = 400, text = "M4_OBJ" },
+		objective = { type = "hold", kills = 650, text = "M4_OBJ" },
 		settings = { max_flowers = 3, ambush = false, pickup_interval = 0.8,
-			hordes = { start = 12.0, interval = 5.0, size_min = 6, size_max = 9, edges = "nwe", mother_chance = 0.2 } },
+			pressure = { facil = 0.7 }, # Recruta mais leve; Soldado/Veterano no padrão
+			# enxame contínuo por várias frentes desde o começo (2 grupos por onda); sem ninhos, 3 grupos e mais rápido
+			hordes = { start = 10.0, interval = 3.8, min_interval = 1.0, size_min = 3, size_max = 5, groups = 2,
+				edges = "nwe", mother_chance = 0.1, growth = 0.35,
+				after_nests = { interval = 2.4, min_interval = 0.8, groups = 3, growth = 0.45 } } },
 		map = [
 			"........................................",
 			".....N.....^^.......N......^^...........",

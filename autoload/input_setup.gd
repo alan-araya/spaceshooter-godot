@@ -38,7 +38,9 @@ func _ready() -> void:
 	# segurar: tabela de jogadores com ping (Tab ou Back/View do controle)
 	_add("scoreboard", [_key(KEY_TAB), _joy_btn(JOY_BUTTON_BACK, -1)])
 	_add("debug_win", [_key(KEY_F9)])
-	# menus pelo controle: analógico esquerdo também navega (o direcional e o A já vêm do Godot)
+	# menus pelo controle: analógico esquerdo também navega (o direcional já vem do Godot); A confirma, B volta
+	InputMap.action_add_event("ui_accept", _joy_btn(JOY_BUTTON_A, -1))
+	InputMap.action_add_event("ui_cancel", _joy_btn(JOY_BUTTON_B, -1))
 	for pair in [["ui_up", JOY_AXIS_LEFT_Y, -1.0], ["ui_down", JOY_AXIS_LEFT_Y, 1.0], ["ui_left", JOY_AXIS_LEFT_X, -1.0], ["ui_right", JOY_AXIS_LEFT_X, 1.0]]:
 		InputMap.action_add_event(pair[0], _joy_axis(pair[1], pair[2], -1))
 	_rebuild_pads()

@@ -95,6 +95,9 @@ a troca de arte 2D → 3D não toque na lógica (ver §8).
   2026-11-22; está em `art_src/codex/support_bar/`).
 - Mensagens (*toasts*) logo abaixo da faixa superior (no máximo 3): "REFORÇOS!", "HORDA SE APROXIMANDO!".
 - Marcador colorido "P1..P4" acima de cada comandante.
+- **Uniforme na cor do jogador**: o tecido do uniforme do comandante (tons verde-oliva do sprite) troca para a cor
+  do P# (`shaders/team_color.gdshader` + `Art.uniform_mask`, calculada do próprio sprite); pele, botas e arma ficam
+  iguais. Soldados da IA continuam verde-oliva.
 
 ### 3.5 Pausa
 - Continuar, Reiniciar missão, Menu principal.
@@ -199,6 +202,15 @@ levar à extração). Defesas usam muros/portões destrutíveis (40/32 PV), metr
 Rede de segurança: uma defesa sem hordas, sem ninhos e sem insetos por 3 s termina em vitória ("área segura").
 
 ### 4.6.1 Campanha
+
+Linha de Trincheiras (M4): enxame contínuo por norte, leste e oeste desde os 10 s (2 grupos por onda, crescendo);
+sem ninhos, 3 grupos e mais rápido. Cota de 650 abates (× taxa de spawn da dificuldade). Recruta com pressão 0,7.
+As **metralhadoras de ponto não miram ninhos** (só insetos): os ninhos têm de ser destruídos por soldados e jogadores.
+
+Posto Avançado Eco (M3): quando o último ninho cai, **a colmeia se enfurece** (`hordes.after_nests`): hordas
+contínuas, 2 grupos por onda por bordas sorteadas, crescendo até a evacuação. Sem isso, com os ninhos limpos e
+muito mérito e soldados, o resto da defesa ficava fácil (playtest de 2026-11-23).
+
 | # | Missão | Tipo | Destaque |
 |---|---|---|---|
 | 1 | Queda Quente | eliminate | tutorial de fato; hordas pelo leste/norte enquanto houver ninhos |
@@ -247,7 +259,7 @@ primeiro. O briefing mostra quem ficou com o quê.
 | P3 | Controle 1 (analógico) | A / RT | LB (ou X/Y) | RB (ou B) | LT | direcional ↑ → ↓ ← |
 | P4 | Controle 2 (analógico) | A / RT | LB (ou X/Y) | RB (ou B) | LT | direcional ↑ → ↓ ← |
 
-Com 1 jogador, o controle 1 também comanda o P1. F1–F4 escolhem a ordem direto (1–4 são a barra de apoio). Esc/Start pausa.
+Nos menus, o analógico/direcional navega, **A** confirma e **B** volta. Com 1 jogador, o controle 1 também comanda o P1. F1–F4 escolhem a ordem direto (1–4 são a barra de apoio). Esc/Start pausa.
 
 ---
 

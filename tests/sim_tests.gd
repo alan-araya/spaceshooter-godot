@@ -30,6 +30,9 @@ func run(m: Node) -> void:
 	_test_player_scale()
 	_test_support_bar()
 	_test_continue_squad()
+	_test_team_uniform()
+	_test_hive_rage()
+	_test_turret_ignores_nests()
 	_test_area_secure()
 	_test_turret_manned()
 	_test_mother_mortar_and_brood()
@@ -50,10 +53,11 @@ func run(m: Node) -> void:
 		var ids: Array = ["m3", "m4", "m5"] if main.args.probe == "1" else String(main.args.probe).split(",")
 		var dk: String = main.args.get("probe-diff", "normal")
 		var np := int(main.args.get("probe-players", "1"))
+		var kill_at := float(main.args.get("probe-kill-nests", "-1")) # destrói os ninhos neste segundo (fase sem ninhos)
 		var seeds := int(main.args.get("probe-seeds", "1"))
 		for id in ids:
 			for k in seeds:
-				_probe_defense(id, dk, 21 + k, np)
+				_probe_defense(id, dk, 21 + k, np, kill_at)
 	_test_stress()
 	print("=== %d ok, %d falhas ===" % [passes, failures.size()])
 	for f in failures:
@@ -371,6 +375,62 @@ func _test_continue_squad() -> void:
 	w.queue_free()
 
 
+## Uniforme do comandante na cor do jogador: a máscara pega o tecido e não a pele/arma; cada P# tem a sua cor.
+func _test_team_uniform() -> void:
+	var m: Image = Art.uniform_mask("soldier").get_image()
+	var src := Art.image("soldier")
+	var on := 0
+	var skin_on := 0
+	for y in m.get_height():
+		for x in m.get_width():
+			if m.get_pixel(x, y).r > 0.5:
+				on += 1
+				var c := src.get_pixel(x, y)
+				if c.h * 360.0 < 40.0:
+					skin_on += 1
+	check(on > m.get_width() * m.get_height() / 20, "máscara do uniforme quase vazia (%d px)" % on)
+	check(skin_on == 0, "máscara do uniforme pegou pele/cabelo (%d px)" % skin_on)
+	var w := _new_world(_idx("m1"), 2)
+	var a: ShaderMaterial = w.commanders[0].visual.material
+	var b: ShaderMaterial = w.commanders[1].visual.material
+	check(a != null and b != null and a.get_shader_parameter("team") != b.get_shader_parameter("team"), "P1 e P2 sem cores próprias no uniforme")
+	w.queue_free()
+
+
+## Posto Avançado Eco: sem ninhos, a colmeia se enfurece e as hordas viram fluxo contínuo por todas as bordas.
+func _test_hive_rage() -> void:
+	var counts := []
+	for kill in [false, true]:
+		var w := _new_world(_idx("m3"), 1, "normal", 9)
+		_god(w)
+		_run(w, 45.0, false)
+		if kill:
+			w.debug_kill_nests()
+		var h0 := w.horde_count
+		_run(w, 40.0, false)
+		counts.append(w.horde_count - h0)
+		if kill:
+			check(w.rage_at > 0.0, "colmeia não se enfureceu sem ninhos")
+			check(w.outcome != "victory", "defesa não pode ser vencida só por destruir os ninhos")
+		w.queue_free()
+	check(counts[1] >= counts[0] * 4, "sem ninhos as hordas deveriam ser contínuas (%d contra %d)" % [counts[1], counts[0]])
+
+
+## Metralhadora de ponto não mira ninho (na Linha de Trincheiras ela limpava os ninhos sozinha).
+func _test_turret_ignores_nests() -> void:
+	var w := _new_world(_idx("m4"))
+	for b in w.bugs:
+		b.dead = true
+	w._compact()
+	var tu: Prop = w.turrets[0]
+	var n: Nest = w.nests[0]
+	n.position = tu.position + Vector2(0, -120)
+	w._rebuild_hashes()
+	check(w.pick_target(tu, Bal.WEAPONS.turret.reach, false) == null, "metralhadora mirou um ninho")
+	check(w.pick_target(tu, Bal.WEAPONS.turret.reach) == n, "soldado deveria poder mirar o ninho")
+	w.queue_free()
+
+
 func _test_area_secure() -> void:
 	var w := _new_world(_idx("m3"))
 	_god(w)
@@ -427,7 +487,7 @@ func _test_mother_mortar_and_brood() -> void:
 
 
 ## Sonda de balanceamento (só com --probe): bots que defendem o gerador (--probe-players=N, padrão 1).
-func _probe_defense(id: String, dk: String = "normal", seed_v: int = 21, players: int = 1) -> void:
+func _probe_defense(id: String, dk: String = "normal", seed_v: int = 21, players: int = 1, kill_at: float = -1.0) -> void:
 	var w := _new_world(_idx(id), players, dk, seed_v)
 	var limit: float = float(w.mission.objective.get("time", 400.0)) + 5.0
 	var frames := int(limit * 60.0)
@@ -445,15 +505,18 @@ func _probe_defense(id: String, dk: String = "normal", seed_v: int = 21, players
 				c.face = (t.position - c.position).angle()
 				w.bug_hash.query(t.position, 80.0, w.tmp_b)
 				c.in_grenade = w.tmp_b.size() >= 4 and c.grenade_cd <= 0.0
+		if kill_at >= 0.0 and w.time >= kill_at:
+			kill_at = -1.0
+			w.debug_kill_nests()
 		w.update(1.0 / 60.0)
 		if w.outcome != "":
 			break
 	var gp := 0
 	if w.generator != null:
 		gp = roundi(w.generator.hp / w.generator.max_hp * 100.0)
-	print("SONDA %s %s %dj semente %d (%s): %s em %ds · %s · gerador %d%% · abates %d · tropas %d · matriarcas %d" % [
+	print("SONDA %s %s %dj semente %d (%s): %s em %ds · %s · gerador %d%% · abates %d · tropas %d · matriarcas %d · hordas %d" % [
 		id, dk, players, seed_v, w.mission.name, w.outcome if w.outcome != "" else "sem fim", int(w.time), w.outcome_reason, gp,
-		w.stats.kills, w.troops, w.stats.mothers])
+		w.stats.kills, w.troops, w.stats.mothers, w.horde_count])
 	w.queue_free()
 
 
@@ -743,6 +806,11 @@ func _test_stuck_bug() -> void:
 
 ## Quem usa qual aparelho: o jogador principal sempre pode usar controle quando há um sobrando.
 func _test_input_assignments() -> void:
+	var pad_a := false
+	for e in InputMap.action_get_events("ui_accept"):
+		if e is InputEventJoypadButton and e.button_index == JOY_BUTTON_A:
+			pad_a = true
+	check(pad_a, "botão A do controle não confirma nos menus (ui_accept)")
 	var I := InputSetup
 	var a1: Array = I.assignments(1, 1)
 	check(a1.size() == 1 and a1[0].has(I.KB_WASD) and a1[0].has(I.KB_ARROWS) and a1[0].has(I.PAD0), "entrada: 1 jogador usa teclado e controle")

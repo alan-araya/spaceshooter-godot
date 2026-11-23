@@ -151,7 +151,7 @@ func _tick_turret(dt: float) -> void:
 	var wp: Dictionary = Bal.WEAPONS.turret
 	if retarget_cd <= 0.0 or not Unit.ok(target):
 		retarget_cd = 0.2
-		target = world.pick_target(self, wp.reach)
+		target = world.pick_target(self, wp.reach, false) # ninho não: só insetos
 	if not Unit.ok(target):
 		return
 	var want: float = (target.position - position).angle()
