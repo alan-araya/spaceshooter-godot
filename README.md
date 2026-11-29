@@ -148,7 +148,7 @@ vem do host com uma pequena folga que se ajusta à conexão.
 
 | Documento | O que tem |
 |---|---|
-| [Jornada de desenvolvimento](docs/DEVELOPMENT_JOURNEY.md) ([PDF](docs/DEVELOPMENT_JOURNEY.pdf)) | Como o jogo foi feito em três dias com IA: arquitetura, arte, playtests, rede, reforma visual, idiomas, com 29 imagens do processo |
+| [Jornada de desenvolvimento](docs/DEVELOPMENT_JOURNEY.md) ([PDF](docs/DEVELOPMENT_JOURNEY.pdf)) | Como o jogo foi feito com IA: arquitetura, arte, playtests, rede e jogo online, reforma visual, idiomas, barra de apoio e cores dos jogadores, com 36 imagens do processo |
 | [GDD](docs/GDD.md) | Design completo: regras, telas, inimigos, missões, controles, contrato de assets, arquitetura, rede e visual |
 | [Plano de idiomas](docs/I18N_PLAN.md) | Como funciona a tradução, etapas e o que falta (revisão nativa de ja, zh e de) |
 | [Glossário de tradução](i18n/GLOSSARY.md) | Termos do jogo nos 7 idiomas e regras para tradutores |

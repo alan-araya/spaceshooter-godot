@@ -1,6 +1,6 @@
 # A jornada de desenvolvimento do Enxame 2199
 
-> Como um jogo de ação tática em Godot foi feito em três dias com ajuda de IA: o que cada ferramenta fez,
+> Como um jogo de ação tática em Godot foi feito em pouco menos de duas semanas com ajuda de IA: o que cada ferramenta fez,
 > onde a direção humana foi indispensável e o que aprendemos. Os fatos vêm do histórico do Git, do
 > [GDD](GDD.md), do [plano de idiomas](I18N_PLAN.md) e das ferramentas do projeto. As imagens estão em
 > [`journey/`](journey/).
@@ -22,8 +22,13 @@ a primeira versão do porte.*
 7. [A reforma visual](#7-a-reforma-visual)
 8. [O manual de campo (tutorial ilustrado)](#8-o-manual-de-campo-tutorial-ilustrado)
 9. [Sete idiomas](#9-sete-idiomas)
-10. [Como a IA ajudou](#10-como-a-ia-ajudou)
-11. [Números](#11-números)
+10. [Jogar pela internet](#10-jogar-pela-internet)
+11. [Um executável de verdade](#11-um-executável-de-verdade)
+12. [Terceiro ciclo de playtest: dificuldade](#12-terceiro-ciclo-de-playtest-dificuldade)
+13. [Power-ups: a barra de apoio](#13-power-ups-a-barra-de-apoio)
+14. [As cores dos jogadores](#14-as-cores-dos-jogadores)
+15. [Como a IA ajudou](#15-como-a-ia-ajudou)
+16. [Números](#16-números)
 
 ### Linha do tempo (pelos commits)
 
@@ -44,6 +49,14 @@ a primeira versão do porte.*
 | 13/11 | `e3a5c3d` | Rede recusa cliente de versão diferente |
 | 13/11 | `fa2b09b`, `4ccbd2d` | Controles presos ao aparelho real; P1 sempre pode usar controle |
 | 13/11 | `16053e4` | Tradução para 6 idiomas; aranhas presas na rocha; RB granada, LB ordem |
+| 13/11 | `3b97e7b` → `3501c08` | Ordens só para soldados próximos; este documento; README; ícone do jogo |
+| 14/11 | `6ba2757` | Rede: previsão no cliente, fila de comandos, tabela de ping (Tab), simulador de lag |
+| 14/11 | `522afae` | Online por código de sala (noray: conexão direta, com relay de reserva) |
+| 16/11 | `f55caf4` | Build de verdade: exportação de release com o jogo embutido num único .exe |
+| 22/11 | `54d115a` | Fortaleza mais difícil por dificuldade; enxame e matriarcas escalam por jogador |
+| 22/11 | `a2f91a7` | Barra de apoio (mérito → esquadrão, blindado, granadas, ataque aéreo); continuar com esquadrão |
+| 22/11 | `ea71426` | Uniforme na cor do jogador; colmeia enfurecida; Trincheiras mais difícil; A/B nos menus |
+| 23/11 | `f86fe38` | Trincheiras: crescimento das hordas 10% menor |
 
 ---
 
@@ -389,21 +402,184 @@ rede e de resultado ainda não foram conferidas em todos os idiomas.
 
 ---
 
-## 10. Como a IA ajudou
+## 10. Jogar pela internet
+
+O multiplayer em LAN funcionava, mas no primeiro teste real, **por VPN com outro jogador**, o convidado jogou com muito
+lag. As duas internets eram boas e a VPN aguentava o tráfego: o problema estava no código de sincronização. Antes de
+mexer, a IA pesquisou como jogos de ação fazem isso (previsão no cliente, reconciliação, *buffer* de interpolação) e
+comparou com o que o jogo fazia. O diagnóstico teve quatro causas:
+
+- **sem previsão**: o convidado só via o próprio soldado andar quando o host respondia, uma volta inteira de rede depois;
+- o **controle de fluxo do ENet** descartava pacotes não confiáveis quando a rede oscilava;
+- **snapshots grandes** (os muros iam em todos, ~1 KB na Fortaleza);
+- o host aplicava **só o último comando** recebido e perdia os apertos que chegavam juntos.
+
+**Etapa 1 — sincronização** (`6ba2757`, 14/11):
+- cada comando ganhou um **número de sequência** e cada pacote leva os últimos 4 (redundância contra perda); o host os
+  aplica um por quadro, numa fila, e devolve no snapshot o último que aplicou;
+- o cliente **prevê** o próprio movimento e os próprios tiros na hora e, a cada snapshot, refaz os comandos que o host
+  ainda não confirmou; a diferença que sobra é desfeita aos poucos, sem tranco;
+- os muros saíram do snapshot e viraram **eventos** (só quando o dano muda de nível); na Fortaleza o snapshot caiu de
+  ~1.050 para ~400 bytes;
+- o atraso de desenho passou a **se adaptar** à variação medida da rede (5 a 16 quadros);
+- um **simulador de rede ruim** (`--net-lag`, `--net-jitter`, `--net-loss`) permite testar lag sem sair do PC. Com
+  120 ms de ping e 3% de perda, o erro da previsão ficou em 1–3 px e a perda medida de estados em 0,5–2,5%;
+- **Tab** (ou View no controle) abre a tabela dos jogadores, como em qualquer FPS: papel, ping e perda de cada um, e no
+  cliente o atraso de desenho, a variação e a correção da previsão.
+
+**Etapa 2 — online por código de sala** (`522afae`). A ideia inicial era escrever um servidor de *relay* em Go ou Rust e
+hospedar na Vercel. A pesquisa mostrou que não dá: a Vercel (como Netlify, Cloudflare Workers, Render e Railway) não
+aceita UDP nem conexões abertas por muito tempo. A escolha foi o **[noray](https://github.com/foxssake/noray)** (MIT),
+um servidor pequeno feito para o Godot:
+- quem hospeda recebe um **código de 6 letras** (sem letras parecidas, como I e 1); os outros digitam o código;
+- o noray troca os endereços e os dois lados "furam" o roteador para se conectar **direto**; se em 6 s não der, o
+  tráfego passa pelo **relay** do próprio noray;
+- a pasta `server/` tem o instalador para um VPS Ubuntu (`setup.sh`, serviço do systemd, portas no firewall) e um guia
+  de onde hospedar (Oracle grátis em São Paulo, ou um VPS de US$ 5–10 por mês).
+
+O caminho direto, o relay forçado e o código inexistente foram testados com um noray rodando no próprio PC. O servidor
+público ainda não está no ar: enquanto isso, o jogo continua funcionando por IP (LAN ou VPN).
+
+![Tela de rede com as duas formas de jogar](journey/36_rede_online.jpg)
+*A tela de rede: online por código de sala (em cima) e por IP, para rede local ou VPN (embaixo).*
+
+---
+
+## 11. Um executável de verdade
+
+Um colega mandou um print: ao abrir o `.exe`, aparecia o **gerenciador de projetos do Godot** em vez do jogo. A causa
+estava no script de build, não no PC dele. Para fugir dos *modelos de exportação* (um pacote de 1,35 GB que o Godot
+baixa à parte), o script copiava **o editor do Godot** e só trocava o nome para `Enxame2199.exe`. O editor só roda o
+jogo quando acha o `.pck` com o mesmo nome ao lado; quem abria o exe de dentro do zip, ou copiava só o exe, caía no
+gerenciador. Esse atalho também explicava o tamanho: **154 MB de editor** para **8 MB de jogo**.
+
+A correção foi fazer do jeito do Godot (`f55caf4`): o dono instalou os modelos de exportação pelo próprio editor, o
+preset de exportação passou a ser versionado no repositório (o mesmo do **Projeto → Exportar**) e o build virou um
+`--export-release` com o `.pck` **embutido**: um único `Enxame2199.exe` de 108 MB, sem o editor dentro, com ícone,
+nome e versão aplicados pelo exportador. A tela cheia, que o script remendava no `project.godot`, virou uma configuração
+que só vale no build exportado. O script antigo de troca de ícone foi apagado.
+
+Também se estudou um modelo de exportação compilado sob medida (sem 3D, sem física, só o renderizador usado), que
+deve levar o exe para 25–40 MB. A decisão foi adiar: por enquanto o jogo é distribuído zipado (~40 MB).
+
+---
+
+## 12. Terceiro ciclo de playtest: dificuldade
+
+Com amigos jogando, vieram pedidos bem objetivos (`54d115a`, `ea71426`, `f86fe38`):
+
+**"A Fortaleza Bastião está muito fácil, no Soldado e no Veterano."** As missões ganharam uma **pressão por
+dificuldade** (`settings.pressure`), que multiplica a frequência das hordas desde o início, o crescimento por minuto e o
+menor intervalo. Na Fortaleza: Soldado ×1,3, Veterano ×1,5, Recruta igual. Na sonda, o bot do Soldado, que vencia 2 de
+3, passou a cair por volta dos 180 s; o do Veterano, de ~170 s para ~115 s.
+
+**"Com 2 ou 3 jogadores ficou fácil."** O enxame passou a **multiplicar pelo número de jogadores** (`Bal.PLAYER_SCALE`):
+com 2 jogadores, ninhos e hordas vêm em dobro, a cota de abates dobra e cabem 6 matriarcas vivas em vez de 3. As
+tropas não multiplicam, porque são do esquadrão. O briefing avisa, por exemplo, "3 jogadores: enxame ×3.0 e até 9
+matriarcas".
+
+**"No Posto Avançado Eco, depois que acabam os ninhos, fica fácil terminar."** Nasceu a **colmeia enfurecida**
+(`hordes.after_nests`): quando o último ninho cai, aparece "A COLMEIA SE ENFURECEU!" e as hordas viram um fluxo
+contínuo, dois grupos por onda, cada um por uma borda sorteada, até a evacuação. No teste automático, em 40 s chegam
+mais de 4 vezes mais hordas do que com os ninhos de pé.
+
+**"A Linha de Trincheiras está MUITO fácil; quase não preciso fazer nada."** Jogando, o dono percebeu o motivo: as
+**metralhadoras montadas destruíam os ninhos sozinhas** lá do fundo. Elas escolhiam o alvo pela mesma função dos
+soldados, que incluía ninhos. Agora só miram insetos, e os ninhos precisam ser destruídos a pé. A missão ganhou enxame
+contínuo por três frentes desde os 10 s, a cota subiu de 400 para 650 abates e o Recruta ficou com pressão 0,7. Depois
+de jogar de novo, o pedido foi reduzir em 10% o crescimento das hordas (`f86fe38`).
+
+![Linha de Trincheiras com o enxame contínuo](journey/35_trincheiras_enxame.jpg)
+*Linha de Trincheiras aos 45 s: grupos chegando por norte, leste e oeste ao mesmo tempo.*
+
+---
+
+## 13. Power-ups: a barra de apoio
+
+O pedido veio com duas imagens de referência de HUD de jogos de estratégia em tempo real: **ajudar quem joga sozinho
+ou perdeu todos os soldados**. Duas mudanças (`a2f91a7`):
+
+**O "continuar" depois da derrota**, que já custava méritos, só repunha a contagem de tropas. Agora traz os
+comandantes de volta na hora e **pousa um esquadrão de 5 soldados junto de cada um**.
+
+**A barra de apoio.** O esquadrão gasta o **mérito da missão** (o que sobra ainda vai para a carreira no fim) para
+chamar ajuda. Os efeitos reaproveitam os itens que já caíam no mapa; a novidade é poder escolher quando:
+
+| Apoio | Custo | Recarga | Efeito |
+|---|---|---|---|
+| 1 Novo esquadrão | 80 | 30 s | buggies trazem 6 soldados até quem chamou |
+| 2 Blindado | 120 | 60 s | robô aliado com canhão |
+| 3 Granadas | 25 | 8 s | +3 granadas para quem chamou |
+| 4 Ataque aéreo | 100 | 45 s | nave solta 4 soldados e bombardeia a faixa com mais insetos |
+
+**O processo criativo.** A IA tirou um screenshot do jogo e mandou ao **Codex** junto com todo o contexto: a
+resolução, as cores da HUD, os quatro apoios, os estados que a barra precisava mostrar (pronto, em recarga, sem
+mérito) e a regra de não copiar a arte de nenhum jogo. Saíram duas imagens: um **conceito da tela** e uma **folha com os
+quatro ícones** em fundo magenta. Os ícones foram recortados pelo `tools/process_art.py support_bar` e reduzidos para
+64 px no **PhotoCraft**, um dos apps da ArtCraft que rodam sem janela pela linha de comando.
+
+![Conceito do Codex e a primeira implementação no rodapé](journey/30_apoio_conceito_rodape.jpg)
+*À esquerda, o conceito do Codex; à direita, a barra implementada seguindo o conceito, com nome, custo e tecla em cada
+espaço.*
+
+A primeira versão seguiu o conceito: uma barra no rodapé, com nome, custo e tecla em cada espaço. O dono não gostou:
+**a barra escondia a parte de baixo do mapa**, justamente onde a luta acontece. O pedido foi "algo bem simples, um
+ícone e um número, na parte de cima, perto do mérito". O número passou a ser a própria tecla (1 a 4) e as ordens diretas,
+que usavam 1–4, foram para F1–F4. No controle, o dono sugeriu A, Y e X, mas A, B e X já são tiro, granada e ordem;
+os apoios foram para o **direcional** (↑ → ↓ ←) e o analógico continuou movendo.
+
+![Versão final da barra, na faixa de cima](journey/31_apoio_final.jpg)
+*A versão final: quatro ícones com o número da tecla, à esquerda do mérito. Em recarga, uma varredura escura mostra os
+segundos; sem mérito, o ícone apaga e o número fica vermelho; pronto, a borda fica âmbar.*
+
+![Ícones do Codex e o resultado](journey/32_apoio_icones.jpg)
+*A folha original do Codex e os ícones de 64 px que vão para o jogo (ampliados 4× para a imagem).*
+
+Na rede, o pedido de apoio viaja no comando do jogador (que passou de 8 para 10 bytes) e as recargas voltam no
+snapshot, para que todos vejam a mesma barra. O manual de campo ganhou as teclas novas.
+
+![Manual de campo com os controles da barra de apoio](journey/34_manual_controles_apoio.jpg)
+*A página de controles do manual: 1–4 para o apoio, F1–F4 para a ordem direta e o direcional no controle.*
+
+Junto veio uma correção pedida no mesmo playtest: o **botão A do controle não confirmava nos menus**. O Godot desta
+versão não liga o A ao "confirmar" por padrão; o A passou a confirmar e o B a voltar.
+
+---
+
+## 14. As cores dos jogadores
+
+Com quatro comandantes e dezenas de soldados iguais na tela, era difícil achar o próprio boneco. O pedido: o uniforme do
+jogador com detalhes na cor dele (`ea71426`).
+
+O soldado não tem capacete; o uniforme inteiro é verde-oliva. Em vez de desenhar quatro folhas de sprite, a solução
+foi uma **máscara calculada do próprio sprite**: o jogo marca os pixels de tecido do uniforme (os tons de oliva) e
+deixa de fora pele, cabelo, botas e arma. Um shader troca só esses pixels pela cor do jogador, mantendo a luz e a
+sombra do desenho. Se a arte do soldado mudar, a máscara acompanha sozinha. Os soldados da IA continuam verde-oliva.
+
+A primeira tentativa ficou escura (o azul do P1 parecia verde-água); com o tom mais claro, as cores ficaram limpas. As
+cores são as mesmas dos painéis da HUD e dos marcadores: P1 azul, P2 amarelo, P3 vermelho, P4 verde.
+
+![Comandantes com o uniforme na cor de cada jogador](journey/33_cores_jogadores.jpg)
+*Quatro jogadores: cada comandante na cor do seu P#, no meio dos soldados da IA, que continuam verde-oliva.*
+
+---
+
+## 15. Como a IA ajudou
 
 ### Os papéis
 
 | Ferramenta | Papel |
 |---|---|
 | **Claude Code** | Desenvolvedor principal: escreveu o código GDScript, os shaders e as ferramentas Python, os testes e a documentação, e fez os commits (as linhas `Co-Authored-By` registram os modelos usados em cada etapa). Rodava o jogo sem janela para testar e com janela para tirar screenshot e **olhar o resultado** a cada mudança visual. |
-| **Codex (OpenAI)** | Gerador de imagens (folhas de sprites, arte do menu, ilustrações do manual) e revisor externo do código (a revisão registrada no GDD §11). |
+| **Codex (OpenAI)** | Gerador de imagens (folhas de sprites, arte do menu, ilustrações do manual, ícone do jogo, conceito e ícones da barra de apoio) e revisor externo do código (a revisão registrada no GDD §11). |
+| **ArtCraft (PhotoCraft)** | Editor de imagem comandado pela linha de comando: redução dos ícones da barra de apoio. |
 | **Blender sem janela** | Renderizador das estruturas 3D, comandado por scripts que a própria IA escreveu. |
 | **Subagentes em paralelo** | Tarefas independentes divididas entre vários agentes ao mesmo tempo, por exemplo um tradutor por idioma. |
 | **O dono do projeto** | Direção: a ideia, a regra de IP, os playtests, o que estava chato, fácil, escuro ou confuso, e as decisões de produto (espanhol latino, chinês simplificado, manter o nome do jogo). |
 
 ### O que funcionou
 
-- **Testes e screenshots a cada passo.** A suíte cresceu junto com o jogo (de 32 verificações no porte para 99) e todo
+- **Testes e screenshots a cada passo.** A suíte cresceu junto com o jogo (de 32 verificações no porte para 99 e depois 153) e todo
   commit diz quantas passam. Mudança visual sem screenshot não era considerada pronta (`CLAUDE.md`, regra 6).
 - **Regras escritas para a IA.** O `CLAUDE.md` concentra o que não pode ser esquecido: balanceamento só em `bal.gd`,
   missões só em `missions.gd`, nada de texto no código, efeitos só por `world.sfx()` e companhia, o visual só lê a
@@ -423,6 +599,11 @@ rede e de resultado ainda não foram conferidas em todos os idiomas.
 - **Bugs de uso real.** Muros sumindo com builds diferentes na rede, o controle indo para o jogador errado com quatro
   pessoas, aranhas presas na rocha.
 - **Decisões de produto e de idioma**, e a revisão nativa das traduções, que ainda está pendente.
+- **Onde a interface atrapalha.** O conceito do Codex e a primeira barra de apoio estavam corretos tecnicamente, mas
+  escondiam a parte de baixo do mapa; só quem jogou viu isso.
+- **O detalhe que quebra a missão.** As metralhadoras limpando os ninhos sozinhas na Trincheira só apareceram jogando:
+  para o bot da sonda, a missão parecia difícil.
+- **O mundo fora do código.** O exe que abria o gerenciador do Godot no PC de um colega e o lag numa VPN real.
 
 ### Lições
 
@@ -431,33 +612,39 @@ rede e de resultado ainda não foram conferidas em todos os idiomas.
 3. Dê à IA formas de medir (bots, sondas, linhas do tempo, perfis de desempenho).
 4. Separe simulação de apresentação cedo; isso paga a rede, o visual e os testes.
 5. Jogue. O playtest humano foi o que mais mudou o jogo.
+6. Use a IA de imagem para o **conceito**, não para a decisão: o conceito da barra de apoio foi ótimo para começar e
+   mudou depois do primeiro playtest.
+7. Faça o build do jeito oficial da ferramenta. O atalho (copiar o editor) economizou um download e custou um bug no PC
+   de outra pessoa.
 
 ---
 
-## 11. Números
+## 16. Números
 
-Medidos no commit `16053e4` (13/11/2026).
+Medidos no commit `f86fe38` (23/11/2026). Entre parênteses, os valores no commit `16053e4` (13/11), quando este
+documento foi escrito pela primeira vez.
 
 | Item | Valor |
 |---|---|
-| Período | 11 a 13 de novembro de 2026 (primeiro commit 11/11 21:28, último 13/11 18:38) |
-| Commits | 18 |
-| Arquivos no repositório | 239 |
-| GDScript | 38 arquivos, 10.621 linhas (8.838 sem linhas em branco e comentários) |
-| Shaders | 7 arquivos, 198 linhas |
-| Ferramentas Python | 7 scripts, 1.347 linhas |
-| Testes | 99 verificações em 22 grupos (`tests/sim_tests.gd`, 700 linhas), 0 falhas |
-| Evolução dos testes | 32 no porte → 71 → 76 → 80 → 90 → 95 → 96 → 99 |
+| Período | 11 a 23 de novembro de 2026 (primeiro commit 11/11 21:28, último 23/11 00:02) |
+| Commits | 28 (18) |
+| Arquivos no repositório | ~303 (239) |
+| GDScript | 41 arquivos, 12.368 linhas, 10.248 sem linhas em branco e comentários (38 arquivos, 10.621 linhas) |
+| Shaders | 8 arquivos, 213 linhas (7, 198) |
+| Ferramentas Python | 8 scripts, 1.491 linhas (7, 1.347) |
+| Testes | 153 verificações em 32 grupos, `tests/sim_tests.gd` com 1.013 linhas, 0 falhas (99 em 22) |
+| Evolução dos testes | 32 no porte → … → 99 → 118 (rede) → 127 (escala por jogador) → 144 (barra de apoio) → 153 |
 | Missões | 6, com 6 climas (amanhecer, meio-dia, tarde, tempestade, entardecer, colmeia) |
-| Textos | 276 frases × 7 idiomas |
-| Imagens geradas no Codex | 9 (7 folhas/artes + 2 ilustrações do manual) |
+| Textos | 323 frases × 7 idiomas (276) |
+| Imagens geradas no Codex | 12 (9): + ícone do jogo, conceito da barra de apoio e folha de ícones |
 | Estruturas do Blender | 4 peças × 3 passes = 12 renders |
 | Simulação | 0,32–1,22 ms por quadro conforme a missão; 6,3 ms com 200 insetos |
 | Quadro com a reforma visual | ~3,6 ms (antes ~2,7 ms) na Fortaleza; ~328–388 FPS sem V-Sync |
-| Rede | snapshots de 0,7–3 KB a 30 Hz, ~25 KB/s por cliente |
-
+| Rede | snapshots a 30 Hz; Fortaleza ~400 bytes (antes ~1.050); comando de 10 bytes, com os 4 últimos repetidos |
+| Executável | 1 arquivo de 108–109 MB (antes, 154 MB de editor + 8 MB de jogo); ~40 MB zipado |
 ---
 
 *As capturas do estado atual e da primeira versão foram tiradas para este documento em cópias temporárias do
-repositório (commits `16053e4` e `fa24dab`). As comparações de antes e depois da luz vêm de `docs/shots/`, e as das
+repositório (commits `16053e4` e `fa24dab`). As das seções 10 a 14 foram tiradas na branch `support-bar`
+(`f86fe38`); o conceito e os ícones da barra de apoio estão em `art_src/codex/support_bar/`. As comparações de antes e depois da luz vêm de `docs/shots/`, e as das
 missões novas, de `docs/screenshots/`.*
