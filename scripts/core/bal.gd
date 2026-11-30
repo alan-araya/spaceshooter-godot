@@ -123,6 +123,17 @@ const MERIT := {
 	objective = 100, per_surviving_troop = 10, continue_cost = 150, switch = 25,
 }
 
+## Barra de apoio: o esquadrão gasta MÉRITO da missão (world.merit) para chamar ajuda. Recarga em segundos,
+## compartilhada pelo esquadrão. Os efeitos são os mesmos dos itens do mapa (reforço, blindado, granadas, ataque aéreo).
+const SUPPORT := {
+	order = ["squad", "tank", "grenades", "airstrike"],
+	squad = { label = "SUPPORT_SQUAD", cost = 80, cooldown = 30.0 },
+	tank = { label = "SUPPORT_TANK", cost = 120, cooldown = 60.0 },
+	grenades = { label = "SUPPORT_GRENADES", cost = 25, cooldown = 8.0 },
+	airstrike = { label = "SUPPORT_AIRSTRIKE", cost = 100, cooldown = 45.0 },
+	continue_squad = 5, # soldados que pousam junto a cada comandante ao Continuar depois da derrota
+}
+
 const LIMITS := { max_bugs = 200, flowfield_interval = 0.2, max_decals = 450 }
 
 ## aggro: agressividade da IA (cuspe, bote, investida, morteiro, esquiva).

@@ -57,6 +57,8 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 	b.put_float(w.time)
 	b.put_u16(clampi(w.troops, 0, 65535))
 	b.put_32(w.merit)
+	for k in Bal.SUPPORT.order: # recarga da barra de apoio, em décimos de segundo
+		b.put_u16(clampi(ceili(float(w.support_cd.get(k, 0.0)) * 10.0), 0, 65535))
 	b.put_u8(0 if w.outcome == "" else (1 if w.outcome == "victory" else 2))
 	b.put_utf8_string(w.outcome_reason)
 	b.put_utf8_string(JSON.stringify(w.objective_parts())) # [chave, valores]: o cliente traduz
@@ -242,6 +244,10 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 	s.time = b.get_float()
 	s.troops = b.get_u16()
 	s.merit = b.get_32()
+	var cds := {}
+	for k in Bal.SUPPORT.order:
+		cds[k] = b.get_u16() / 10.0
+	s.support_cd = cds
 	var oc := b.get_u8()
 	s.outcome = "" if oc == 0 else ("victory" if oc == 1 else "defeat")
 	s.reason = b.get_utf8_string()

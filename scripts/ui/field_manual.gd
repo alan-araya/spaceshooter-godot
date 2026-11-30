@@ -165,7 +165,7 @@ func _page_controls() -> void:
 	_key_row(kb, ["SHIFT"], L.t("MANUAL_TRAVAR_A_MIRA_RECUAR"))
 	_key_row(kb, ["E"], L.t("MANUAL_GRANADA_COMECA_COM_3"))
 	_key_row(kb, ["Q"], L.t("MANUAL_TROCAR_A_ORDEM_DO"))
-	_key_row(kb, ["1", "2", "3", "4"], L.t("MANUAL_ORDEM_DIRETA"))
+	_key_row(kb, ["1", "2", "3", "4"], L.t("MANUAL_SUPPORT_KEYS"), ["F1", "F2", "F3", "F4"], L.t("MANUAL_ORDEM_DIRETA"))
 	_key_row(kb, ["ESC"], L.t("MANUAL_PAUSA"), ["TAB"], L.t("MANUAL_TAB_PLAYERS"))
 	var ph := UiKit.label(L.t("MANUAL_CONTROLE"), 18, UiKit.AMBER)
 	ph.position = Vector2(560, 0)
@@ -529,8 +529,10 @@ class PadDiagram extends Control:
 		_label(Vector2(l, c.y - 112), "LT", L.t("MANUAL_TRAVAR_A_MIRA"), c + Vector2(-100, -80), false)
 		_label(Vector2(l, c.y - 64), "LB / X", L.t("MANUAL_TROCAR_A_ORDEM"), c + Vector2(-110, -57), false)
 		_label(Vector2(l, c.y + 14), L.t("MANUAL_ANALOGICO"), L.t("MANUAL_MOVER"), c + Vector2(-80, -8), false)
+
 		_label(Vector2(r, c.y - 112), "RT / A", L.t("MANUAL_ATIRAR"), c + Vector2(100, -80), true)
 		_label(Vector2(r, c.y - 64), "RB / B", L.t("MANUAL_GRANADA"), c + Vector2(110, -57), true)
+		_label(Vector2(r, c.y + 2), L.t("MANUAL_DPAD"), L.t("MANUAL_SUPPORT_DPAD"), c + Vector2(-22, 30), true)
 		_label_top(Vector2(c.x + 78, c.y - 128), "START", L.t("MANUAL_PAUSA"), c + Vector2(16, -30))
 		_label_top(Vector2(c.x - 86, c.y - 128), "VIEW", L.t("MANUAL_TAB_PLAYERS"), c + Vector2(-16, -30))
 

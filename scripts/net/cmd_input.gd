@@ -1,12 +1,12 @@
 class_name CmdInput
 extends RefCounted
-## Comandos de UM comandante num quadro (o que o cliente manda ao host, 8 bytes).
+## Comandos de UM comandante num quadro (o que o cliente manda ao host, 10 bytes).
 ## `seq` numera os quadros do cliente (0..65535, cíclico): o host aplica um por quadro, na ordem, e devolve
 ## no snapshot o último aplicado — é o que a previsão do cliente usa para refazer o que ainda falta.
 ## Mover, atirar e travar mira são ESTADO. Granada e ordem são CONTADORES de apertos:
 ## se um pacote se perder, o próximo ainda carrega o aperto (nada de "apertei e não foi").
 
-const SIZE := 8
+const SIZE := 10
 
 var seq := 0
 var move := Vector2.ZERO
@@ -16,6 +16,8 @@ var grenade_n := 0 # contador cíclico 0..255
 var order_n := 0
 var order_set := -1 # índice em Bal.ORDERS do último aperto direto (teclas 1–4), -1 = nenhum
 var order_set_n := 0
+var support_set := -1 # índice em Bal.SUPPORT.order do último pedido de apoio, -1 = nenhum
+var support_n := 0 # contador de pedidos de apoio
 
 
 func copy() -> CmdInput:
@@ -28,6 +30,8 @@ func copy() -> CmdInput:
 	c.order_n = order_n
 	c.order_set = order_set
 	c.order_set_n = order_set_n
+	c.support_set = support_set
+	c.support_n = support_n
 	return c
 
 
@@ -45,6 +49,8 @@ func encode() -> PackedByteArray:
 	b[4] = (order_set + 1) & 255
 	b[5] = order_set_n & 255
 	b.encode_u16(6, seq & 0xffff)
+	b[8] = (support_set + 1) & 255
+	b[9] = support_n & 255
 	return b
 
 
@@ -64,6 +70,8 @@ static func decode(b: PackedByteArray) -> CmdInput:
 	c.order_set = b[4] - 1
 	c.order_set_n = b[5]
 	c.seq = b.decode_u16(6)
+	c.support_set = b[8] - 1
+	c.support_n = b[9]
 	return c
 
 
@@ -86,3 +94,6 @@ func apply_to(c: Commander, prev: CmdInput) -> void:
 		c.in_order_next = true
 	if order_set_n != prev.order_set_n and order_set >= 0 and order_set < Bal.ORDERS.size():
 		c.in_order_set = Bal.ORDERS[order_set]
+	var sup: Array = Bal.SUPPORT.order
+	if support_n != prev.support_n and support_set >= 0 and support_set < sup.size():
+		c.in_support = sup[support_set]

@@ -87,16 +87,17 @@ Defender, Seguir) a quem está perto e cuida do resto com o seu fuzil, granadas 
 
 <p align="center"><img src="docs/screenshots/manual_controles.jpg" width="760" alt="Teclado e controle Xbox no manual de campo"></p>
 
-| Jogador | Mover | Fogo | Ordem | Granada | Travar mira |
-|---|---|---|---|---|---|
-| P1 | WASD | Espaço / J | Q / K | E / L | Shift |
-| P2 | Setas | / ou Num0 | . ou Num1 | , ou Num2 | Ctrl ou Num3 |
-| Controle (Xbox) | Analógico esquerdo / direcional | RT / A | LB (ou X) | RB (ou B) | LT |
+| Jogador | Mover | Fogo | Ordem | Granada | Travar mira | Apoio (mérito) |
+|---|---|---|---|---|---|---|
+| P1 | WASD | Espaço / J | Q / K | E / L | Shift | 1 2 3 4 |
+| P2 | Setas | / ou Num0 | . ou Num1 | , ou Num2 | Ctrl ou Num3 | Num4–Num7 |
+| Controle (Xbox) | Analógico esquerdo | RT / A | LB (ou X/Y) | RB (ou B) | LT | Direcional ↑ → ↓ ← |
 
 - Com **1 jogador**, qualquer teclado ou controle comanda o P1.
 - Com **vários jogadores**, P1 usa WASD e P2 as setas; os controles vão primeiro para quem não tem teclado
   (P3, P4) e os que sobram vão para o P1 e depois para o P2. O briefing mostra quem está com qual aparelho.
-- Teclas **1–4**: ordem direta. **Esc / Start**: pausa. **Tab / View** (segurar): jogadores, ping e perda.
+- **Apoio** (topo da tela, ao lado do mérito): 1 novo esquadrão, 2 blindado, 3 granadas, 4 ataque aéreo; gasta
+  o mérito da missão e tem recarga. **F1–F4**: ordem direta. **Esc / Start**: pausa. **Tab / View** (segurar): jogadores, ping e perda.
 
 ## Jogar
 
@@ -147,7 +148,7 @@ vem do host com uma pequena folga que se ajusta à conexão.
 
 | Documento | O que tem |
 |---|---|
-| [Jornada de desenvolvimento](docs/DEVELOPMENT_JOURNEY.md) ([PDF](docs/DEVELOPMENT_JOURNEY.pdf)) | Como o jogo foi feito em três dias com IA: arquitetura, arte, playtests, rede, reforma visual, idiomas, com 29 imagens do processo |
+| [Jornada de desenvolvimento](docs/DEVELOPMENT_JOURNEY.md) ([PDF](docs/DEVELOPMENT_JOURNEY.pdf)) | Como o jogo foi feito com IA: arquitetura, arte, playtests, rede e jogo online, reforma visual, idiomas, barra de apoio e cores dos jogadores, com 36 imagens do processo |
 | [GDD](docs/GDD.md) | Design completo: regras, telas, inimigos, missões, controles, contrato de assets, arquitetura, rede e visual |
 | [Plano de idiomas](docs/I18N_PLAN.md) | Como funciona a tradução, etapas e o que falta (revisão nativa de ja, zh e de) |
 | [Glossário de tradução](i18n/GLOSSARY.md) | Termos do jogo nos 7 idiomas e regras para tradutores |

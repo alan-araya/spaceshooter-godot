@@ -369,10 +369,42 @@ def do_icon():
     print("  -> icon.png 256x256, icon.ico 16..256")
 
 
+def do_support_bar():
+    """Ícones da barra de apoio (squad, tank, grenades, airstrike): folha do Codex em fundo magenta ->
+    4 quadrados de 256 lado a lado (art_src/codex/support_bar/support_icons_clean.png). A redução para
+    a HUD (64 px por ícone, assets/ui/support_icons.png) é feita no PhotoCraft (ArtCraft):
+        photocraft-cli run support_icons_clean.png --cmd image.imageSize --params '{...}' --out assets/ui/support_icons.png
+    """
+    a = chroma_key(load_rgba(SRC / "support_bar" / "support_icons.png"))
+    cols = a[..., 3].max(axis=0) > 0.5
+    spans, x = [], 0
+    while x < len(cols):
+        if cols[x]:
+            x0 = x
+            while x < len(cols) and cols[x]:
+                x += 1
+            if x - x0 > 40:
+                spans.append((x0, x))
+        x += 1
+    assert len(spans) == 4, f"esperava 4 ícones, achei {len(spans)}"
+    sheet = np.zeros((256, 1024, 4), np.float32)
+    for i, (x0, x1) in enumerate(spans):
+        rows = np.where(a[:, x0:x1, 3].max(axis=1) > 0.5)[0]
+        y0, y1 = rows[0], rows[-1] + 1
+        cell = a[y0:y1, x0:x1]
+        side = max(x1 - x0, y1 - y0)
+        sq = np.zeros((side, side, 4), np.float32)
+        sq[(side - (y1 - y0)) // 2:(side - (y1 - y0)) // 2 + y1 - y0, (side - (x1 - x0)) // 2:(side - (x1 - x0)) // 2 + x1 - x0] = cell
+        img = Image.fromarray((sq * 255).astype(np.uint8), "RGBA").resize((256, 256), Image.Resampling.LANCZOS)
+        sheet[:, i * 256:(i + 1) * 256] = np.asarray(img, np.float32) / 255.0
+    Image.fromarray((sheet * 255).astype(np.uint8), "RGBA").save(SRC / "support_bar" / "support_icons_clean.png")
+    print("  -> art_src/codex/support_bar/support_icons_clean.png (4 x 256)")
+
+
 TASKS = {
     "soldier": do_soldier, "bug": do_bug, "mother": do_mother, "nest": do_nest,
     "terrain": do_terrain, "support": do_support, "title": do_title, "tutorial": do_tutorial,
-    "icon": do_icon,
+    "icon": do_icon, "support_bar": do_support_bar,
 }
 
 if __name__ == "__main__":

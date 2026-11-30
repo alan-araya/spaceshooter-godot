@@ -203,7 +203,7 @@ MANUAL_CONTROLE,CONTROLE,CONTROLLER,CONTROL,COMANDO,CONTROLLER,コントロー�
 MANUAL_ANALOGICO,ANALÓGICO,STICK,ANALÓGICO,ANALÓGICO,ANALOGSTICK,アナログスティック,摇杆
 MANUAL_TRAVAR_A_MIRA,travar a mira,lock aim,fijar la mira,fixar a mira,Ziel fixieren,照準を固定,锁定瞄准
 MANUAL_TROCAR_A_ORDEM,trocar a ordem,change order,cambiar la orden,mudar a ordem,Befehl wechseln,命令を切り替え,切换命令
-MANUAL_ORDENS_DO_PELOTAO_Q,ORDENS DO PELOTÃO  (Q / LB troca · 1-4 escolhe direto),SQUAD ORDERS  (Q / LB cycles · 1-4 picks directly),ÓRDENES DEL PELOTÓN  (Q / LB cambia · 1-4 elige directo),ORDENS DO PELOTÃO  (Q / LB muda · 1-4 escolhe diretamente),TRUPP-BEFEHLE  (Q / LB wechselt · 1-4 wählt direkt),分隊への命令  （Q / LB で切替 · 1-4 で直接選択）,小队命令  （Q / LB 切换 · 1-4 直接选择）
+MANUAL_ORDENS_DO_PELOTAO_Q,ORDENS DO PELOTÃO  (Q / LB troca · F1-F4 escolhe direto),SQUAD ORDERS  (Q / LB cycles · F1-F4 picks directly),ÓRDENES DEL PELOTÓN  (Q / LB cambia · F1-F4 elige directo),ORDENS DO PELOTÃO  (Q / LB muda · F1-F4 escolhe diretamente),TRUPP-BEFEHLE  (Q / LB wechselt · F1-F4 wählt direkt),分隊への命令  （Q / LB で切替 · F1-F4 で直接選択）,小队命令  （Q / LB 切换 · F1-F4 直接选择）
 MANUAL_NORMAL,NORMAL,NORMAL,NORMAL,NORMAL,NORMAL,通常,常规
 MANUAL_PATRULHAM_POR_PERTO_E,patrulham por perto e atiram no mais próximo,patrol nearby and shoot the closest target,patrullan cerca y disparan al más cercano,patrulham por perto e disparam contra o mais próximo,patrouillieren in der Nähe und schießen auf den nächsten Feind,近くを巡回し、最も近い敵を撃つ,在附近巡逻，射击最近的敌人
 MANUAL_ATACAR,ATACAR,ATTACK,ATACAR,ATACAR,ANGRIFF,攻撃,进攻
@@ -311,3 +311,14 @@ NETTAB_LINK_DIRECT,direta,direct,directa,direta,direkt,直接,直连
 NETTAB_LINK_RELAY,pelo servidor (relay),through the server (relay),por el servidor (relay),pelo servidor (relay),über den Server (Relay),サーバー経由（リレー）,经服务器（中继）
 NETTAB_LINK_IP,por IP,by IP,por IP,por IP,per IP,IP指定,通过IP
 BRIEF_SCALE,{p} jogadores: enxame ×{s} e até {m} matriarcas,{p} players: swarm ×{s} and up to {m} matriarchs,{p} jugadores: enjambre ×{s} y hasta {m} matriarcas,{p} jogadores: enxame ×{s} e até {m} matriarcas,{p} Spieler: Schwarm ×{s} und bis zu {m} Matriarchinnen,{p}人プレイ：群れ×{s}、マザー最大{m}体,{p}名玩家：虫群×{s}，主母最多{m}只
+SUPPORT_SQUAD,Novo esquadrão,New squad,Nuevo escuadrón,Novo esquadrão,Neuer Trupp,新部隊,新小队
+SUPPORT_TANK,Blindado,Armor,Blindado,Blindado,Panzer,装甲兵器,装甲车
+SUPPORT_GRENADES,Granadas,Grenades,Granadas,Granadas,Granaten,手榴弾,手雷
+SUPPORT_AIRSTRIKE,Ataque aéreo,Air strike,Ataque aéreo,Ataque aéreo,Luftschlag,航空攻撃,空袭
+TOAST_SUPPORT,P{p} chamou apoio: {item},P{p} called support: {item},P{p} pidió apoyo: {item},P{p} chamou apoio: {item},P{p} fordert an: {item},P{p}が支援要請：{item},P{p}呼叫支援：{item}
+TOAST_SUPPORT_WAIT,{item} ainda recarregando,{item} still recharging,{item} aún recargando,{item} ainda a recarregar,{item} lädt noch,{item}は再準備中,{item}仍在冷却
+TOAST_SUPPORT_NO_MERIT,{item} custa {c} de mérito,{item} costs {c} merit,{item} cuesta {c} de mérito,{item} custa {c} de mérito,{item} kostet {c} Verdienst,{item}には功績{c}が必要,{item}需要{c}功勋
+MANUAL_SUPPORT_KEYS,apoio (gasta mérito),support (costs merit),apoyo (gasta mérito),apoio (gasta mérito),Unterstützung (Verdienst),支援（功績を消費）,支援（消耗功勋）
+MANUAL_SUPPORT_DPAD,apoio ↑1 →2 ↓3 ←4,support ↑1 →2 ↓3 ←4,apoyo ↑1 →2 ↓3 ←4,apoio ↑1 →2 ↓3 ←4,Unterstützung ↑1 →2 ↓3 ←4,支援 ↑1 →2 ↓3 ←4,支援 ↑1 →2 ↓3 ←4
+MANUAL_DPAD,DIRECIONAL,D-PAD,CRUCETA,DIRECIONAL,STEUERKREUZ,十字キー,方向键
+TOAST_HIVE_RAGE,A COLMEIA SE ENFURECEU! ENXAME POR TODOS OS LADOS!,THE HIVE IS ENRAGED! SWARM FROM EVERY SIDE!,¡LA COLMENA ESTÁ FURIOSA! ¡ENJAMBRE POR TODOS LADOS!,A COLMEIA ENFURECEU-SE! ENXAME POR TODOS OS LADOS!,DER STOCK RAST! SCHWARM VON ALLEN SEITEN!,巣が激怒！全方向から群れが来る！,虫巢暴怒！虫群四面来袭！

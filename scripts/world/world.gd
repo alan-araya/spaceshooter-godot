@@ -51,6 +51,7 @@ var mothers: Array = [] # matriarcas vivas (reconstruída a cada quadro)
 var horde_timer := 0.0
 var horde_count := 0
 var horde_toast_at := -99.0
+var rage_at := -1.0 # quando a colmeia se enfureceu (todos os ninhos caíram e a missão tem hordes.after_nests)
 var clear_timer := 0.0
 var generator: Prop = null
 var crystal = null # Dictionary: p, carried, carrier
@@ -62,7 +63,8 @@ var acid_cells: Array = [] # Vector2 (centro) — bolhas animadas
 
 var troops := 10
 var merit := 0
-var stats := { kills = 0, mothers = 0, nests = 0, flowers = 0, troops_lost = 0, commander_deaths = 0, pickups = 0 }
+var support_cd := {} # recarga restante (s) de cada apoio da barra, chave de Bal.SUPPORT.order
+var stats := { kills = 0, mothers = 0, nests = 0, flowers = 0, troops_lost = 0, commander_deaths = 0, pickups = 0, supports = 0 }
 var outcome := ""
 var outcome_reason := ""
 var outcome_timer := 0.0
@@ -547,7 +549,8 @@ func set_order(cmd: Commander, order: String) -> void:
 
 
 ## Escolha de alvo por AMEAÇA (melhoria sobre o MVP, que só pegava o mais próximo).
-func pick_target(h, reach: float) -> Unit:
+## nests = false: só insetos (metralhadoras de ponto não miram ninhos — eles têm de ser destruídos a pé).
+func pick_target(h, reach: float, with_nests: bool = true) -> Unit:
 	var cands: Array = []
 	var near: Array = tmp_a
 	bug_hash.query(h.position, reach + 24.0, near)
@@ -574,7 +577,7 @@ func pick_target(h, reach: float) -> Unit:
 		if b.pending >= b.hp:
 			score += 260.0 # já vai morrer com os tiros a caminho
 		cands.append([score, b])
-	for n in nests:
+	for n in (nests if with_nests else []):
 		if n.dead:
 			continue
 		var dn: float = h.position.distance_to(n.position) - n.r
@@ -1133,6 +1136,69 @@ func call_airstrike(c: Commander) -> void:
 	sfx("jet", c.position.x)
 
 
+## Barra de apoio: "ok" se dá para chamar agora, senão o motivo ("cooldown", "merit", "dead").
+func support_state(kind: String, c: Commander = null) -> String:
+	if c != null and c.dead:
+		return "dead"
+	if float(support_cd.get(kind, 0.0)) > 0.0:
+		return "cooldown"
+	if merit < int(Bal.SUPPORT[kind].cost):
+		return "merit"
+	return "ok"
+
+
+## Gasta mérito da missão e chama o apoio `kind` para o comandante `c`. Devolve true se chamou.
+func call_support(c: Commander, kind: String) -> bool:
+	if not Bal.SUPPORT.has(kind) or outcome != "":
+		return false
+	var st := support_state(kind, c)
+	if st != "ok":
+		if c.pid >= 0:
+			toast("TOAST_SUPPORT_WAIT" if st == "cooldown" else "TOAST_SUPPORT_NO_MERIT", Color("cccccc"),
+				{p = c.pid + 1, item = "@" + Bal.SUPPORT[kind].label, c = Bal.SUPPORT[kind].cost})
+		return false
+	var info: Dictionary = Bal.SUPPORT[kind]
+	merit -= int(info.cost)
+	support_cd[kind] = float(info.cooldown)
+	stats.supports += 1
+	toast("TOAST_SUPPORT", Color("ffd23f"), {p = c.pid + 1, item = "@" + info.label})
+	sfx("pickup", c.position.x)
+	fx.sparkle(c.position, Color("ffd23f"))
+	match kind:
+		"squad":
+			call_reinforcements(c)
+		"tank":
+			call_robot(c)
+		"grenades":
+			c.grenades = mini(Bal.COMMANDER.max_grenades, c.grenades + Bal.PICKUPS.grenade_pack)
+		"airstrike":
+			call_airstrike(c)
+	return true
+
+
+## Continuar depois da derrota: tropas repostas, gerador a meio, comandantes renascem já e cada um pousa
+## com um esquadrão de apoio na zona de pouso.
+func continue_after_defeat(base_troops: int) -> void:
+	outcome = ""
+	outcome_reason = ""
+	outcome_timer = 0.0
+	troops = base_troops
+	if generator != null and generator.dead:
+		generator.dead = false
+		generator.hp = generator.max_hp * 0.5
+	for c in commanders:
+		if c.disconnected:
+			continue
+		c.respawn_timer = 0.0
+		if c.dead:
+			_respawn_commander(c)
+		var n_sq: int = Bal.SUPPORT.continue_squad
+		for i in n_sq:
+			var a: float = TAU * float(i) / float(n_sq) + c.pid
+			drop_soldier(c.position + Vector2(cos(a), sin(a)) * 30.0, c.pid, 0.5 + 0.12 * i)
+	toast("TOAST_CONTINUE", Color("ffd23f"))
+
+
 func call_robot(c: Commander) -> void:
 	var path := edge_path(c, 3.0)
 	var start := lz
@@ -1166,6 +1232,8 @@ func update(dt: float) -> void:
 	_pt = Time.get_ticks_usec()
 	time += dt
 	frame += 1
+	for k in support_cd:
+		support_cd[k] = maxf(0.0, support_cd[k] - dt)
 	_update_respawns(dt)
 	_rebuild_hashes()
 	_prof("hashes")
@@ -1473,6 +1541,15 @@ func _update_hordes(dt: float) -> void:
 	if not _hordes_active():
 		return
 	var hz: Dictionary = settings.hordes
+	if hz.has("after_nests") and total_nests > 0 and nests.is_empty():
+		# colmeia enfurecida: sem ninhos, as hordas viram um fluxo contínuo por todas as bordas
+		if rage_at < 0.0:
+			rage_at = time
+			horde_timer = minf(horde_timer, 1.0)
+			horde_toast_at = time
+			toast("TOAST_HIVE_RAGE", Color("ff5a5a"))
+			sfx("alarm", Bal.WORLD_W * 0.5)
+		hz = hz.merged(hz.after_nests, true)
 	if time < hz.start:
 		return
 	horde_timer -= dt
@@ -1482,14 +1559,16 @@ func _update_hordes(dt: float) -> void:
 	var boost: float = pressure * crowd
 	var min_iv: float = float(hz.get("min_interval", Bal.HORDES.min_interval)) / boost
 	horde_timer = maxf(min_iv, hz.interval / (diff.spawn * boost * growth)) * rng.randf_range(0.85, 1.15)
-	var n := roundi(rng.randi_range(hz.size_min, hz.size_max) * sqrt(growth))
-	var p := _edge_spawn_point(hz.edges)
-	if p == Vector2.INF:
-		return
-	var mchance: float = float(hz.get("mother_chance", 0.0)) * (1.0 + float(Bal.PLAYER_SCALE.mothers) * (commanders.size() - 1))
-	var with_mother: bool = time > 60.0 and mothers.size() < mother_cap and rng.randf() < mchance
-	ambushes.append({ p = p, t = Bal.HORDES.warn_time, n = n, done = false, edge = true, mother = with_mother })
-	horde_count += 1
+	var groups: int = int(hz.get("groups", 1)) # grupos por onda, cada um por uma borda sorteada
+	for gi in groups:
+		var n := roundi(rng.randi_range(hz.size_min, hz.size_max) * sqrt(growth))
+		var p := _edge_spawn_point(hz.edges)
+		if p == Vector2.INF:
+			continue
+		var mchance: float = float(hz.get("mother_chance", 0.0)) * (1.0 + float(Bal.PLAYER_SCALE.mothers) * (commanders.size() - 1))
+		var with_mother: bool = time > 60.0 and mothers.size() < mother_cap and rng.randf() < mchance
+		ambushes.append({ p = p, t = Bal.HORDES.warn_time, n = n, done = false, edge = true, mother = with_mother })
+		horde_count += 1
 	if time - horde_toast_at > 30.0: # com hordas contínuas, avisar a cada 30 s e não a cada horda
 		horde_toast_at = time
 		toast("TOAST_HORDE", Color("ff9f43"))
