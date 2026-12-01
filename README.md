@@ -111,7 +111,8 @@ Gere o executável (tela cheia, com o ícone do projeto). Precisa dos modelos de
 bash tools/build_windows.sh "D:/Jogos/Enxame2199"
 ```
 
-O resultado é um único `Enxame2199.exe`, com o jogo embutido. Para jogar em rede, todos os PCs
+O resultado é o `Enxame2199.exe`, com o jogo embutido, e ao lado a DLL do WebRTC (`libwebrtc_native...dll`, usada
+no modo online): distribua a pasta zipada. Para jogar em rede, todos os PCs
 precisam da mesma versão: o jogo recusa a conexão entre versões diferentes.
 
 ### Pelo Godot
@@ -127,9 +128,10 @@ godot --path .
 1. Um jogador escolhe **JOGAR EM REDE → HOSPEDAR ONLINE** e recebe um código de 6 letras (ex.: `K7QX2M`).
 2. Os outros digitam o código em **JOGAR EM REDE → ONLINE** e escolhem **ENTRAR**.
 
-Não precisa de VPN nem de abrir portas: o jogo tenta a conexão direta e, se o roteador não deixar, passa pelo
-servidor. Isso depende de um servidor [noray](https://github.com/foxssake/noray) no ar; como montar um VPS está em
-[server/README.md](server/README.md).
+Não precisa de VPN nem de abrir portas. A conexão é WebRTC: o servidor de salas (um Worker grátis na Cloudflare)
+só apresenta os jogadores; a partida vai direto entre os PCs ou, se o roteador não deixar, pelo relay TURN da
+Cloudflare. O servidor já está no ar; como ele funciona e como publicar de novo está em
+[server/README.md](server/README.md). O arquivo `libwebrtc_native...dll` precisa ficar ao lado do `.exe`.
 
 ### Em rede (LAN ou VPN, por IP)
 
@@ -249,8 +251,8 @@ python -I -X utf8 tools/build_pdf.py docs/DEVELOPMENT_JOURNEY.md
 
 ## Créditos e inspiração
 
-Modo online com o servidor [noray](https://github.com/foxssake/noray) (MIT); o cliente do jogo segue o protocolo do
-addon netfox.noray (MIT).
+Modo online com WebRTC pela extensão oficial [webrtc-native](https://github.com/godotengine/webrtc-native) (MIT),
+servidor de salas num Cloudflare Worker e relay pelo TURN do Cloudflare Realtime.
 
 Jogabilidade inspirada em *Triumph! WAR 2099* (Darksun Games, 2001, freeware). Nenhum sprite, som, mapa, texto ou
 nome do original foi usado: só as ideias de mecânica. Porte do MVP web

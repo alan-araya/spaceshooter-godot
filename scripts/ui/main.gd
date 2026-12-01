@@ -23,8 +23,8 @@ extends Node
 ##   --net-lag=MS --net-jitter=MS --net-loss=0.02   simula rede ruim nesta máquina (atraso de ida e volta,
 ##               variação e perda de pacotes não confiáveis) — para testar sem VPN
 ##   --nettable  deixa a tabela de jogadores (Tab) aberta, para screenshot
-##   --noray=HOST:PORTA   servidor do modo online · --net-host-online (hospeda e imprime o código)
-##   --net-join-code=CÓDIGO   entra numa sala online · --noray-relay força o relay (teste) · --net-menu abre a tela de rede
+##   --room-server=URL   servidor de salas do modo online · --net-host-online (hospeda e imprime o código)
+##   --net-join-code=CÓDIGO   entra numa sala online · --net-relay força o relay TURN (teste) · --net-menu abre a tela de rede
 
 enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY }
 
@@ -96,9 +96,9 @@ func _ready() -> void:
 	Net.sim_lag = float(args.get("net-lag", 0.0))
 	Net.sim_jitter = float(args.get("net-jitter", 0.0))
 	Net.sim_loss = float(args.get("net-loss", 0.0))
-	Net.force_relay = args.has("noray-relay")
-	if args.has("noray"):
-		Game.noray_server = args["noray"]
+	Net.force_relay = args.has("net-relay")
+	if args.has("room-server"):
+		Game.room_server = args["room-server"]
 	if args.has("net-host"):
 		_host()
 		return
@@ -380,7 +380,7 @@ func show_net_menu(message: String = "") -> void:
 	if message != "":
 		var mv := _panel(box, 640)
 		mv.add_child(UiKit.label(message, 17, Color("ff9f43")))
-	# online por código de sala (noray)
+	# online por código de sala (WebRTC)
 	var on := _panel(box, 640)
 	on.add_child(UiKit.label(L.t("NET_ONLINE_TITLE"), 18, UiKit.AMBER))
 	on.add_child(UiKit.label(L.t("NET_ONLINE_HELP"), 14, UiKit.DIM))
@@ -403,11 +403,12 @@ func show_net_menu(message: String = "") -> void:
 	on.add_child(srow)
 	srow.add_child(UiKit.label(L.t("NET_SERVER"), 14, UiKit.DIM))
 	var server := LineEdit.new()
-	server.text = _noray_server()
+	server.text = _room_server()
 	server.custom_minimum_size = Vector2(300, 30)
+	server.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	server.add_theme_font_size_override("font_size", 14)
 	server.text_changed.connect(func(t: String):
-		Game.noray_server = t.strip_edges()
+		Game.room_server = t.strip_edges()
 		Game.save())
 	srow.add_child(server)
 	# rede local / VPN por IP
@@ -440,16 +441,22 @@ func _host() -> void:
 	show_lobby()
 
 
-func _noray_server() -> String:
-	return Game.noray_server if Game.noray_server != "" else Net.NORAY_DEFAULT
+func _room_server() -> String:
+	return Game.room_server if Game.room_server != "" else Net.ROOM_SERVER_DEFAULT
+
+
+func _online_error(server: String, err: Error) -> String:
+	if err == ERR_UNAVAILABLE:
+		return L.t("NET_WEBRTC_MISSING")
+	return L.t("NET_SERVER_FAILED", {server = server, err = err})
 
 
 func _host_online() -> void:
-	var server := _noray_server()
-	_show_wait(L.t("NET_STATUS_NORAY", {server = server}))
+	var server := _room_server()
+	_show_wait(L.t("NET_STATUS_SERVER", {server = server}))
 	var err: Error = await Net.host_online(server)
 	if err != OK:
-		show_net_menu(L.t("NET_NORAY_FAILED", {server = server, err = err}))
+		show_net_menu(_online_error(server, err))
 		return
 	if args.has("net-log"):
 		print("NET room=", Net.room_code)
@@ -463,11 +470,11 @@ func _join_online(code: String) -> void:
 		return
 	Game.last_room = code
 	Game.save()
-	var server := _noray_server()
+	var server := _room_server()
 	_show_wait(L.t("NET_STATUS_JOINING_ROOM", {code = code}))
 	var err: Error = await Net.join_online(server, code)
 	if err != OK:
-		show_net_menu(L.t("NET_NORAY_FAILED", {server = server, err = err}))
+		show_net_menu(_online_error(server, err))
 		return
 	show_lobby()
 

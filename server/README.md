@@ -1,55 +1,49 @@
-# Servidor online (noray)
+# Servidor de salas online (Cloudflare)
 
-O modo **ONLINE — CÓDIGO DE SALA** precisa de um servidor [noray](https://github.com/foxssake/noray) (MIT)
-acessível pela internet. Ele não roda a partida: só entrega o código da sala, troca os endereços para os
-jogadores se conectarem direto e, quando o roteador de alguém não deixa, repassa o tráfego (relay).
+O modo **ONLINE — CÓDIGO DE SALA** usa WebRTC. O servidor não roda a partida: ele entrega o código da sala e
+repassa as mensagens que o WebRTC precisa para ligar os jogadores. Depois disso o jogo vai **direto** entre os PCs
+ou, quando o roteador de alguém não deixa, pelo **relay TURN** da Cloudflare.
 
-| Porta | Protocolo | Para quê |
+| Peça | Onde | Custo |
 |---|---|---|
-| 8890 | TCP | códigos de sala e pedidos de conexão |
-| 8809 | UDP | registro do endereço externo de cada jogador |
-| 49152–49251 | UDP | relay (100 vagas simultâneas) |
+| Salas (código + troca de mensagens por WebSocket) | Worker `enxame-2199-salas` + Durable Object `Room` (`worker/`) | plano grátis dos Workers |
+| STUN (descobrir o endereço externo) | `stun.cloudflare.com` | grátis, sem limite |
+| TURN (relay) | Cloudflare Realtime | 1.000 GB/mês grátis, depois US$ 0,05/GB |
 
-Consumo: quase nada quando a conexão é direta. No relay, ~15–40 KB/s por jogador (mais em lutas grandes),
-ou seja, ~100–150 MB por hora de partida com relay. 1 vCPU e 512 MB a 1 GB de RAM bastam.
+Endereço publicado: `https://enxame-2199-salas.marshmallow-run-server.workers.dev` (é o `Net.ROOM_SERVER_DEFAULT`).
+Cada jogador pode trocar em **JOGAR EM REDE → Servidor**, e os testes usam `-- --room-server=URL`.
 
-## Onde hospedar
+Consumo: um convidado recebe ~400 bytes × 30 por segundo (~45 MB por hora). Mesmo que todos passassem pelo relay,
+a cota grátis cobre mais de 20 mil horas de jogo por mês.
 
-Para jogadores no Brasil, o servidor deve ficar em **São Paulo** (no relay, todo o tráfego passa por ele).
+## Rotas
 
-- **Oracle Cloud Always Free** (região São Paulo): grátis; a capacidade às vezes esgota. Além do `ufw`, libere as
-  portas na *Security List* da VCN (entrada TCP 8890, UDP 8809 e UDP 49152–49251).
-- **VPS pago em São Paulo** (Vultr, Hostinger KVM 1, Magalu Cloud…): na faixa de US$ 5–10/mês.
-- Fora do Brasil (DigitalOcean, Hetzner) funciona, mas o relay soma ~120 ms de ping.
+- `GET /ice`: servidores ICE para o WebRTC: STUN e credenciais TURN de 24 h, geradas na hora com a chave TURN
+  guardada nos segredos do Worker. Sem os segredos, devolve só o STUN.
+- `WebSocket /host`: cria uma sala; responde `{type:"hosted", code}`.
+- `WebSocket /join/CÓDIGO`: entra na sala; responde `{type:"joined", id}` e avisa o host com `{type:"peer", id}`.
+- Mensagens `offer`, `answer`, `candidate` e `full` com `to` são repassadas ao destino com `from`. Se o host sai, a
+  sala avisa os outros e fecha. `ping` é respondido com `pong` sem acordar a sala.
 
-## Instalar (Ubuntu/Debian)
+## Publicar de novo
 
-Copie esta pasta para o VPS e rode:
-
-```bash
-sudo bash setup.sh
-```
-
-O script cria o usuário `noray`, instala o bun só para ele, baixa o noray na versão testada (1.5.5), copia
-`noray.env`, liga o serviço `noray` (systemd) e abre as portas no `ufw`. Logs:
+Precisa do Node 18+. Na pasta `worker/`, com as credenciais da conta **só no ambiente** (nunca em arquivo):
 
 ```bash
-journalctl -u noray -f
+export CLOUDFLARE_API_KEY=... CLOUDFLARE_EMAIL=... CLOUDFLARE_ACCOUNT_ID=...
+npx wrangler@4 deploy
 ```
 
-## Ligar o jogo ao servidor
+Segredos do TURN (uma vez; criados em **Realtime → TURN** no painel ou pela API `calls/turn_keys`):
 
-- Cada jogador pode digitar o endereço em **JOGAR EM REDE → Servidor** (ex.: `203.0.113.10:8890`); fica salvo.
-- Para o build já sair com o servidor certo, troque `NORAY_DEFAULT` em `autoload/net.gd` e gere o build de novo.
+```bash
+npx wrangler@4 secret put TURN_KEY_ID
+npx wrangler@4 secret put TURN_KEY_API_TOKEN
+```
 
-## Configuração (`noray.env`)
+Conferir: `curl https://enxame-2199-salas.marshmallow-run-server.workers.dev/ice` deve listar `turn:` com usuário.
 
-Diferenças para o padrão do noray: códigos de sala com 6 caracteres sem letras parecidas (`NORAY_OID_LENGTH=6`,
-sem I, O, 0, 1), 100 portas de relay, limite de 512 KB/s por jogador no relay e métricas HTTP só em `127.0.0.1`.
-
-## Testar no próprio PC
-
-Com o [bun](https://bun.sh) instalado, numa cópia do noray com `noray.env` como `.env`: `bun bin/noray.ts`. Depois:
+## Testar
 
 ```bash
 godot --headless --path . -- --net-host-online --mission=3 --net-start-when=2 --net-log --quit-after=40
@@ -58,7 +52,13 @@ godot --headless --path . -- --net-host-online --mission=3 --net-start-when=2 --
 O host imprime `NET room=CÓDIGO`. Em outra janela:
 
 ```bash
-godot --path . -- --net-join-code=CÓDIGO --net-bot --net-log
+godot --headless --path . -- --net-join-code=CÓDIGO --net-bot --net-log --quit-after=25
 ```
 
-`--noray-relay` força o caminho pelo relay; o `--net-log` do cliente mostra `link=direct` ou `link=relay`.
+O cliente imprime `link=webrtc`. Com `--net-relay` **nos dois** comandos, só candidatos do TURN são trocados e a
+partida passa pelo relay (`link=relay`; no teste de 01/12/2026, ~25 ms de ping contra ~7 ms direto).
+
+## Histórico
+
+Antes do WebRTC, o modo online usava o [noray](https://github.com/foxssake/noray) (ENet sobre UDP). Ele precisava
+de um VPS, porque a Cloudflare não recebe UDP de fora; foi trocado em 01/12/2026.

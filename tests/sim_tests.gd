@@ -41,7 +41,7 @@ func run(m: Node) -> void:
 	_test_loopback_replica()
 	_test_wall_events()
 	_test_prediction()
-	_test_noray_protocol()
+	_test_room_client()
 	_test_visuals()
 	_test_effects_keep_sim()
 	_test_i18n_keys()
@@ -678,25 +678,29 @@ func _test_prediction() -> void:
 	rep_world.queue_free()
 
 
-## Leitura das linhas do noray: código, segredo, endereço para furar o NAT, porta de relay e erro.
-func _test_noray_protocol() -> void:
-	var n := NorayClient.new()
-	add_child(n)
-	n.address = "10.0.0.5"
-	var got := {}
-	n.connect_nat.connect(func(a, p): got.nat = "%s:%d" % [a, p])
-	n.connect_relay.connect(func(a, p): got.relay = "%s:%d" % [a, p])
-	n.failed.connect(func(m): got.err = m)
-	n._handle("set-oid", "K7QX2M")
-	n._handle("set-pid", "segredo")
-	n._handle("connect", "87.53.78.15:55759")
-	n._handle("connect-relay", "49178")
-	n._handle("connect", "Error: Unknown host oid: ZZZZZZ")
-	check(n.oid == "K7QX2M" and n.pid == "segredo", "noray: código/segredo")
-	check(got.get("nat", "") == "87.53.78.15:55759", "noray: endereço do connect")
-	check(got.get("relay", "") == "10.0.0.5:49178", "noray: porta do relay")
-	check(String(got.get("err", "")).contains("Unknown"), "noray: erro de sala inexistente")
-	n.queue_free()
+## Online por WebRTC: extensão carregada, endereço do servidor, canais das @rpc e o filtro do teste de relay.
+func _test_room_client() -> void:
+	check(Net.webrtc_available(), "webrtc: extensão webrtc-native carregada")
+	var conn := WebRTCPeerConnection.new()
+	check(conn.initialize({ iceServers = [{ urls = ["stun:stun.cloudflare.com:3478"] }] }) == OK,
+		"webrtc: conexão inicializa com servidores ICE")
+	conn.close()
+	check(RoomClient.normalize("salas.exemplo.dev/") == "https://salas.exemplo.dev", "sala: URL sem protocolo")
+	check(RoomClient.normalize(" http://127.0.0.1:8787 ") == "http://127.0.0.1:8787", "sala: URL local")
+	check(RoomClient.is_relay_candidate("candidate:1 1 UDP 1 104.30.1.2 3478 typ relay raddr 0.0.0.0 rport 0")
+		and not RoomClient.is_relay_candidate("candidate:2 1 UDP 2 192.168.0.5 5000 typ host"), "sala: candidato relay")
+	# um canal extra por transfer_channel usado nas @rpc (1..4), com o mesmo modo
+	var names := { unreliable = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE,
+		unreliable_ordered = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED,
+		reliable = MultiplayerPeer.TRANSFER_MODE_RELIABLE }
+	var re := RegEx.create_from_string('@rpc[(][^)]*"(unreliable_ordered|unreliable|reliable)"[ ]*,[ ]*([0-9]+)[)]')
+	var modes := {}
+	for m in re.search_all(FileAccess.get_file_as_string("res://autoload/net.gd")):
+		modes[int(m.get_string(2))] = names[m.get_string(1)]
+	var ok := not modes.is_empty()
+	for ch in modes:
+		ok = ok and ch <= Net.RTC_CHANNELS.size() and int(Net.RTC_CHANNELS[ch - 1]) == modes[ch]
+	check(ok, "webrtc: canais extras batem com as @rpc")
 
 
 func _count_ents(w: World) -> int:
