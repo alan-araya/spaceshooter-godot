@@ -4,9 +4,10 @@ extends Node
 ## - O host devolve o estado (Snapshot, 30×/s, não confiável) e os eventos de som/efeito
 ##   (lista, confiável), que o cliente desenha com o Replica.
 ## Um jogador por máquina nesta fase. P1 = host; P2..P4 = clientes, na ordem de entrada.
-## Duas formas de conectar: por IP (rede local / VPN, porta fixa) ou ONLINE por código de sala, via servidor
-## noray (NorayClient): ele troca os endereços e os dois lados furam o NAT; se não der, o noray repassa o
-## tráfego (relay). O resto (lobby, comandos, snapshots) é igual nos dois casos.
+## Duas formas de conectar: por IP (rede local / VPN, ENet, porta fixa) ou ONLINE por código de sala, via
+## WebRTC: o servidor de salas na Cloudflare (RoomClient, server/worker) só apresenta os jogadores; o jogo vai
+## direto entre os PCs ou, se o roteador não deixar, pelo relay TURN da Cloudflare. O resto (lobby, comandos,
+## snapshots) é igual nos dois casos.
 ## As chamadas @rpc ficam neste autoload porque o caminho (/root/Net) é igual em todas as máquinas.
 
 signal lobby_changed
@@ -64,25 +65,36 @@ var _sim_q: Array = [] # [quando (ms), Callable]
 var _sim_last_reliable := 0.0
 var _sim_rng := RandomNumberGenerator.new()
 
-## Online (noray)
-const NORAY_DEFAULT := "127.0.0.1:8890" # trocar pelo endereço do servidor público quando existir
-const NAT_TIMEOUT := 6.0 # s esperando o ENet conectar direto antes de tentar o relay
-var noray: NorayClient
+## Online por código de sala: WebRTC, com o servidor de salas na Cloudflare (server/worker, RoomClient)
+const ROOM_SERVER_DEFAULT := "https://enxame-2199-salas.marshmallow-run-server.workers.dev"
+const CONNECT_TIMEOUT := 20.0 # s para o WebRTC conectar (direto ou pelo relay TURN)
+## Canais extras do WebRTC, na ordem dos transfer_channel das @rpc (1 snapshot, 2 eventos, 3 comandos, 4 ping).
+const RTC_CHANNELS := [
+	MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED,
+	MultiplayerPeer.TRANSFER_MODE_RELIABLE,
+	MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED,
+	MultiplayerPeer.TRANSFER_MODE_UNRELIABLE,
+]
+var room: RoomClient
 var room_code := "" # código da sala (host online), "" = partida por IP
-var online_link := "" # "direct" ou "relay" (cliente online), para a tabela de rede
-var force_relay := false # -- --noray-relay: pula a tentativa direta (teste)
+var online_link := "" # "webrtc" ou "relay" (cliente online), para a tabela de rede
+var force_relay := false # -- --net-relay: só candidatos do TURN (teste do relay)
+var _ice: Array = []
+var _rtc := {} # peer_id -> WebRTCPeerConnection (só as que ainda estão conectando)
 var _joining_room := ""
-var _join_busy := false
+var _ping_sent := {} # peer_id -> pings enviados na janela (perda medida pelo ping, fora do ENet)
+var _ping_got := {}
+var _loss := {} # peer_id -> perda (0..1, média móvel)
+var _last_reply := ""
 
 
 func _ready() -> void:
 	version = "%d-%x" % [PROTOCOL, hash(var_to_str(Missions.LIST))]
-	noray = NorayClient.new()
-	noray.name = "Noray"
-	add_child(noray)
-	noray.connect_nat.connect(_on_noray_nat)
-	noray.connect_relay.connect(_on_noray_relay)
-	noray.failed.connect(_on_noray_failed)
+	room = RoomClient.new()
+	room.name = "Room"
+	add_child(room)
+	room.message.connect(_on_room_message)
+	room.closed.connect(_on_room_closed)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
@@ -138,129 +150,204 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 
 
 # =============================================================================
-# online por código de sala (noray)
+# online por código de sala (WebRTC + servidor de salas)
 # =============================================================================
 
-## Host online: registra no noray, abre o servidor ENet na porta registrada e devolve o código da sala.
+## O WebRTC no Windows vem da extensão webrtc-native (addons/webrtc_native). Sem ela, não há modo online.
+static func webrtc_available() -> bool:
+	return ClassDB.class_exists("WebRTCLibPeerConnection") or OS.has_feature("web")
+
+
+## Host online: abre a sala no servidor (que devolve o código) e espera os jogadores. Cada um que entra
+## ganha uma conexão WebRTC; o host faz a oferta.
 func host_online(server: String) -> Error:
 	leave()
-	status_changed.emit(L.t("NET_STATUS_NORAY", {server = server}))
-	var err: Error = await noray.connect_to_server(server)
-	if err == OK:
-		err = await noray.register()
+	if not webrtc_available():
+		return ERR_UNAVAILABLE
+	room.base_url = RoomClient.normalize(server)
+	status_changed.emit(L.t("NET_STATUS_SERVER", {server = room.base_url}))
+	_ice = await room.fetch_ice()
+	var code := ""
+	for attempt in 3: # código repetido (raríssimo): o servidor recusa e sorteia outro na próxima
+		_last_reply = "" # a resposta pode chegar ainda dentro do open()
+		var err: Error = await room.open("/host")
+		if err != OK:
+			return err
+		code = await _wait_room_reply(["hosted", "error"])
+		if code.begins_with("hosted:"):
+			break
+		room.close()
+	if not code.begins_with("hosted:"):
+		return ERR_CANT_CREATE
+	var err: Error = OK
+	var peer := WebRTCMultiplayerPeer.new()
+	err = peer.create_server(RTC_CHANNELS)
 	if err != OK:
-		noray.close()
+		room.close()
 		return err
-	var peer := ENetMultiplayerPeer.new()
-	err = peer.create_server(noray.local_port, MAX_PLAYERS - 1)
-	if err != OK:
-		noray.close()
-		return err
-	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	multiplayer.multiplayer_peer = peer
 	mode = Mode.HOST
 	roster = { 1: 0 }
 	my_pid = 0
 	in_game = false
-	room_code = noray.oid
+	room_code = code.trim_prefix("hosted:")
 	_reset_inputs()
 	status_changed.emit(L.t("NET_STATUS_ROOM", {code = room_code}))
 	lobby_changed.emit()
 	return OK
 
 
-## Cliente online: registra no noray e pede para entrar na sala. O resto acontece quando o noray responde
-## (connect → tenta direto; se falhar, connect-relay → pelo noray).
+## Cliente online: entra na sala pelo código. O resto (oferta do host, resposta, candidatos) acontece pelas
+## mensagens da sala; o lobby aparece quando o WebRTC conectar (connected_to_server).
 func join_online(server: String, code: String) -> Error:
 	leave()
 	code = code.strip_edges().to_upper()
 	if code == "":
 		return ERR_INVALID_PARAMETER
-	status_changed.emit(L.t("NET_STATUS_NORAY", {server = server}))
-	var err: Error = await noray.connect_to_server(server)
-	if err == OK:
-		err = await noray.register()
-	if err != OK:
-		noray.close()
-		return err
+	if not webrtc_available():
+		return ERR_UNAVAILABLE
+	room.base_url = RoomClient.normalize(server)
+	status_changed.emit(L.t("NET_STATUS_SERVER", {server = room.base_url}))
+	_ice = await room.fetch_ice()
 	_joining_room = code
+	var err: Error = await room.open("/join/" + code)
+	if err != OK:
+		_joining_room = ""
+		return err
 	status_changed.emit(L.t("NET_STATUS_JOINING_ROOM", {code = code}))
-	if force_relay:
-		noray.request_relay(code)
-	else:
-		noray.request_nat(code)
+	_join_watchdog(code)
 	return OK
 
 
-func _on_noray_nat(address: String, port: int) -> void:
-	if is_host():
-		NorayClient.handshake_enet(get_tree(), multiplayer.multiplayer_peer as ENetMultiplayerPeer, address, port)
+## Espera a primeira mensagem da sala de um dos tipos dados; devolve "tipo:valor" ("" se a sala fechar).
+func _wait_room_reply(types: Array) -> String:
+	var t := 0.0
+	while _last_reply == "" and room.is_open() and t < RoomClient.OPEN_TIMEOUT:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var r := _last_reply
+	_last_reply = ""
+	return r if types.has(r.get_slice(":", 0)) else ""
+
+
+func _on_room_message(m: Dictionary) -> void:
+	var type := str(m.get("type", ""))
+	match type:
+		"hosted":
+			_last_reply = "hosted:" + str(m.get("code", ""))
+		"error":
+			_last_reply = "error:" + str(m.get("reason", ""))
+			if _joining_room != "":
+				_join_failed(str(m.get("reason", "")))
+		"peer": # host: alguém entrou na sala
+			_host_add_peer(int(m.get("id", 0)))
+		"peer_left":
+			_drop_connecting(int(m.get("id", 0)))
+		"joined": # cliente: o servidor deu o nosso id
+			_client_setup(int(m.get("id", 0)))
+		"full":
+			if _joining_room != "":
+				_join_failed("full")
+		"host_left":
+			if _joining_room != "":
+				_join_failed("not_found")
+		"offer", "answer":
+			var conn: WebRTCPeerConnection = _rtc.get(int(m.get("from", 0)))
+			if conn != null:
+				conn.set_remote_description(type, str(m.get("sdp", "")))
+		"candidate":
+			var c: WebRTCPeerConnection = _rtc.get(int(m.get("from", 0)))
+			var cand := str(m.get("name", ""))
+			if c != null and (not force_relay or RoomClient.is_relay_candidate(cand)):
+				c.add_ice_candidate(str(m.get("media", "")), int(m.get("index", 0)), cand)
+
+
+func _new_connection(id: int) -> WebRTCPeerConnection:
+	var conn := WebRTCPeerConnection.new()
+	if conn.initialize({ iceServers = _ice }) != OK:
+		return null
+	conn.session_description_created.connect(func(type: String, sdp: String):
+		conn.set_local_description(type, sdp)
+		room.send({ type = type, sdp = sdp, to = id }))
+	conn.ice_candidate_created.connect(func(media: String, index: int, cand: String):
+		if force_relay and not RoomClient.is_relay_candidate(cand):
+			return
+		room.send({ type = "candidate", media = media, index = index, name = cand, to = id }))
+	_rtc[id] = conn
+	return conn
+
+
+func _host_add_peer(id: int) -> void:
+	if not is_host() or id < 2:
 		return
-	if _joining_room == "" or _join_busy:
+	if in_game or roster.size() + _rtc.size() >= MAX_PLAYERS:
+		room.send({ type = "full", to = id })
 		return
-	var ok: bool = await _client_connect(address, port, "direct")
-	if not ok and _joining_room != "":
-		status_changed.emit(L.t("NET_STATUS_RELAY"))
-		noray.request_relay(_joining_room)
-
-
-func _on_noray_relay(address: String, port: int) -> void:
-	if is_host():
-		NorayClient.handshake_enet(get_tree(), multiplayer.multiplayer_peer as ENetMultiplayerPeer, address, port)
+	var conn := _new_connection(id)
+	if conn == null:
 		return
-	if _joining_room == "" or _join_busy:
+	(multiplayer.multiplayer_peer as WebRTCMultiplayerPeer).add_peer(conn, id)
+	conn.create_offer()
+	_expire_connecting(id)
+
+
+## Quem não conectar a tempo sai da lista (libera a vaga).
+func _expire_connecting(id: int) -> void:
+	await get_tree().create_timer(CONNECT_TIMEOUT).timeout
+	if _rtc.has(id):
+		_drop_connecting(id)
+
+
+func _drop_connecting(id: int) -> void:
+	if not _rtc.has(id):
 		return
-	var ok: bool = await _client_connect(address, port, "relay")
-	if not ok and _joining_room != "":
-		var room := _joining_room
-		leave()
-		host_left.emit(L.t("NET_ROOM_UNREACHABLE", {code = room}))
+	var conn: WebRTCPeerConnection = _rtc[id]
+	_rtc.erase(id)
+	if conn.get_connection_state() == WebRTCPeerConnection.STATE_CONNECTED:
+		return # já está no jogo; a saída chega pelo próprio WebRTC
+	var mp := multiplayer.multiplayer_peer
+	if mp is WebRTCMultiplayerPeer and (mp as WebRTCMultiplayerPeer).has_peer(id):
+		(mp as WebRTCMultiplayerPeer).remove_peer(id)
 
 
-func _on_noray_failed(message: String) -> void:
-	if _joining_room == "":
+func _client_setup(id: int) -> void:
+	if _joining_room == "" or id < 2:
 		return
-	var room := _joining_room
-	leave()
-	if message != "":
-		print("noray: ", message)
-	host_left.emit(L.t("NET_ROOM_NOT_FOUND", {code = room}))
-
-
-## Aperto de mão UDP saindo da porta registrada e, depois, ENet saindo da MESMA porta (o buraco no NAT é dela).
-func _client_connect(address: String, port: int, link: String) -> bool:
-	_join_busy = true
-	var udp := PacketPeerUDP.new()
-	udp.bind(noray.local_port)
-	udp.set_dest_address(address, port)
-	var hs: Error = await NorayClient.handshake_udp(get_tree(), udp)
-	udp.close()
-	if hs != OK and hs != ERR_BUSY:
-		_join_busy = false
-		return false
-	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(address, port, 0, 0, 0, noray.local_port) != OK:
-		_join_busy = false
-		return false
-	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	var peer := WebRTCMultiplayerPeer.new()
+	if peer.create_client(id, RTC_CHANNELS) != OK:
+		_join_failed("")
+		return
+	var conn := _new_connection(1)
+	if conn == null:
+		_join_failed("")
+		return
+	peer.add_peer(conn, 1)
 	multiplayer.multiplayer_peer = peer
 	mode = Mode.CLIENT
 	roster = {}
 	in_game = false
-	var t := 0.0
-	while peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING and t < NAT_TIMEOUT:
-		await get_tree().process_frame
-		t += get_process_delta_time()
-	_join_busy = false
-	if peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
-		peer.close()
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-		mode = Mode.OFFLINE
-		return false
-	online_link = link
-	_joining_room = ""
-	return true
 
+
+func _join_watchdog(code: String) -> void:
+	await get_tree().create_timer(CONNECT_TIMEOUT + RoomClient.OPEN_TIMEOUT).timeout
+	if _joining_room == code:
+		_join_failed("timeout")
+
+
+func _join_failed(reason: String) -> void:
+	var code := _joining_room
+	leave()
+	var key := "NET_ROOM_UNREACHABLE"
+	if reason == "not_found":
+		key = "NET_ROOM_NOT_FOUND"
+	elif reason == "full":
+		key = "NET_ROOM_FULL"
+	host_left.emit(L.t(key, {code = code}))
+
+
+func _on_room_closed() -> void:
+	if _joining_room != "":
+		_join_failed("")
 
 func join_game(address: String, port: int = DEFAULT_PORT) -> Error:
 	leave()
@@ -293,9 +380,12 @@ func leave() -> void:
 	room_code = ""
 	online_link = ""
 	_joining_room = ""
-	_join_busy = false
-	if noray != null:
-		noray.close()
+	_rtc = {}
+	_ping_sent = {}
+	_ping_got = {}
+	_loss = {}
+	if room != null:
+		room.close()
 	_reset_inputs()
 
 
@@ -331,6 +421,19 @@ func _enet_loss(id: int) -> float:
 	return pp.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS) / float(ENetPacketPeer.PACKET_LOSS_SCALE)
 
 
+## Perda de pacotes: a do ENet ou, no WebRTC, a dos pings sem resposta (média móvel).
+func _peer_loss(id: int) -> float:
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		return _enet_loss(id)
+	var sent: int = _ping_sent.get(id, 0)
+	if sent >= 4:
+		var got: int = mini(_ping_got.get(id, 0), sent)
+		_loss[id] = lerpf(float(_loss.get(id, 0.0)), 1.0 - float(got) / sent, 0.3)
+		_ping_sent[id] = 0
+		_ping_got[id] = 0
+	return float(_loss.get(id, 0.0))
+
+
 func _set_refuse(refuse: bool) -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer != null and not (peer is OfflineMultiplayerPeer):
@@ -343,6 +446,7 @@ func _on_peer_connected(id: int) -> void:
 	if in_game or roster.size() >= MAX_PLAYERS:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
+	_rtc.erase(id)
 	_tune_peer(id)
 	_pending[id] = true # entra no lobby só depois de conferir a versão (_rpc_version)
 
@@ -402,13 +506,19 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected() -> void:
 	_tune_peer(1)
+	if _joining_room != "": # online: o WebRTC conectou; a sala não é mais necessária
+		_joining_room = ""
+		_rtc.erase(1)
+		online_link = "relay" if force_relay else "webrtc"
+		room.close()
 	status_changed.emit(L.t("NET_STATUS_CONNECTED"))
 	_rpc_version.rpc_id(1, version)
 
 
 func _on_connection_failed() -> void:
 	if _joining_room != "":
-		return # online: a tentativa direta falhou; _client_connect cuida (tenta o relay)
+		_join_failed("")
+		return
 	leave()
 	host_left.emit(L.t("NET_CANT_CONNECT"))
 
@@ -593,6 +703,7 @@ func _process(delta: float) -> void:
 		_ping_t = 0.0
 		for id in roster:
 			if int(id) != 1:
+				_ping_sent[int(id)] = int(_ping_sent.get(int(id), 0)) + 1
 				_sim_push(_rpc_ping.rpc_id.bind(int(id), Time.get_ticks_msec()), false)
 	_info_t += delta
 	if _info_t >= INFO_EVERY:
@@ -616,6 +727,7 @@ func _rpc_pong(t: int) -> void:
 
 func _got_pong(sender: int, t: int) -> void:
 	var ms := float(Time.get_ticks_msec() - t)
+	_ping_got[sender] = int(_ping_got.get(sender, 0)) + 1
 	_rtt[sender] = ms if not _rtt.has(sender) else lerpf(_rtt[sender], ms, 0.3)
 
 
@@ -627,7 +739,7 @@ func _refresh_info() -> void:
 		if int(id) == 1:
 			info[pid] = { rtt = 0.0, loss = 0.0, host = true }
 		else:
-			info[pid] = { rtt = float(_rtt.get(int(id), -1.0)), loss = _enet_loss(int(id)), host = false }
+			info[pid] = { rtt = float(_rtt.get(int(id), -1.0)), loss = _peer_loss(int(id)), host = false }
 	netinfo = info
 	netinfo_changed.emit()
 	_rpc_info.rpc(info)

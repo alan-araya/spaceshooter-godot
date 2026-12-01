@@ -16,9 +16,10 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   `--headless`) e cliente `-- --net-join=127.0.0.1 --net-bot --net-log --quit-after=24`. `-- --loopback` = réplica sem rede.
   Rede ruim simulada: `--net-lag=120 --net-jitter=20 --net-loss=0.03` (no cliente); `--nettable` deixa a tabela de
   ping (Tab) aberta. O `--net-log` do cliente imprime rtt, folga, perda de estados e erro da previsão.
-- Online (código de sala): precisa de um noray rodando (`server/README.md`). Host `-- --net-host-online --net-log`
-  (imprime `NET room=CÓDIGO`), cliente `-- --net-join-code=CÓDIGO`; `--noray=host:porta` troca o servidor,
-  `--noray-relay` força o relay, `--net-menu` abre a tela de rede.
+- Online (código de sala, WebRTC): servidor de salas na Cloudflare (`server/README.md`, já publicado). Host
+  `-- --net-host-online --net-log` (imprime `NET room=CÓDIGO`), cliente `-- --net-join-code=CÓDIGO`;
+  `--room-server=URL` troca o servidor, `--net-relay` (nos dois) força o relay TURN, `--net-menu` abre a tela de rede.
+  Chaves da Cloudflare e do TURN nunca vão para o repositório: ficam nos segredos do Worker.
 - Visual: `-- --gfx=alto|medio|baixo`, `-- --seed=N` (screenshot repetível), `-- --shot-all=PASTA --shot-after=8`
   (as seis missões numa janela só). `-- --fx-demo=SEG` dispara uma explosão ao lado do P1 e
   `-- --hurt-demo=SEG` o aviso de dano, para screenshot (só visual); `-- --support-demo=SEG` dá mérito e chama
@@ -31,7 +32,7 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 - Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar]`
   (`support_bar`: ícones da barra de apoio; a redução final para 64 px é no PhotoCraft, veja a docstring)
   (`icon` gera `icon.png` e `icon.ico` na raiz).
-- Build de Windows (um .exe só, tela cheia, ícone): `bash tools/build_windows.sh <pasta> [commit]`. Usa o preset
+- Build de Windows (.exe com o jogo embutido + DLL do WebRTC ao lado; tela cheia, ícone): `bash tools/build_windows.sh <pasta> [commit]`. Usa o preset
   `Windows Desktop` de `export_presets.cfg` (versionado; é o mesmo do Projeto → Exportar) e os modelos de exportação
   instalados. Tela cheia só no build via `window/size/mode.release=3`. Nunca copie o editor como executável.
 - PDF de um documento: `python -I -X utf8 tools/build_pdf.py docs/DEVELOPMENT_JOURNEY.md` (usa o Chrome/Edge).

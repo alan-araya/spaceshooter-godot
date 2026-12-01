@@ -103,8 +103,8 @@ func _footer() -> Array:
 			lost = "%.1f" % (replica.snap_loss * 100.0), err = "%.1f" % err }))
 	if Net.is_client():
 		var link := "@NETTAB_LINK_IP"
-		if Net.online_link == "direct":
-			link = "@NETTAB_LINK_DIRECT"
+		if Net.online_link == "webrtc":
+			link = "@NETTAB_LINK_WEBRTC"
 		elif Net.online_link == "relay":
 			link = "@NETTAB_LINK_RELAY"
 		out.append(L.t("NETTAB_LINK", {link = link}))

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build de Windows: um único Enxame2199.exe (template de release do Godot com o .pck embutido).
+# Build de Windows: Enxame2199.exe (template de release do Godot com o .pck embutido) e, ao lado, a DLL do
+# WebRTC (modo online). Distribua os dois juntos (zip da pasta).
 #
 #   bash tools/build_windows.sh <pasta de saída> [commit]
 #
@@ -27,7 +28,7 @@ fi
 
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-rm -f "$OUT/Enxame2199.exe" "$OUT/Enxame2199.pck" "$OUT/Enxame2199.console.exe"
+rm -f "$OUT/Enxame2199.exe" "$OUT/Enxame2199.pck" "$OUT/Enxame2199.console.exe" "$OUT"/libwebrtc_native*.dll
 "$G" --headless --path "$SRC" --export-release "Windows Desktop" "$OUT/Enxame2199.exe" > "$OUT/_export.log" 2>&1 || true
 [ -f "$OUT/Enxame2199.exe" ] || { cat "$OUT/_export.log"; exit 1; }
 rm -f "$OUT/_export.log"
