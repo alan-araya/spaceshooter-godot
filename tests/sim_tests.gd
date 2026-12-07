@@ -29,6 +29,7 @@ func run(m: Node) -> void:
 	_test_hordes_spawn()
 	_test_player_scale()
 	_test_support_bar()
+	_test_tutorial()
 	_test_continue_squad()
 	_test_team_uniform()
 	_test_hive_rage()
@@ -349,6 +350,87 @@ func _test_support_bar() -> void:
 	check(not w.call_support(c, "airstrike"), "ataque aéreo chamado sem mérito")
 	check(w.merit == 10, "mérito gasto num apoio recusado")
 	w.queue_free()
+
+
+## Treinamento: mapa válido, fora da lista de missões e o roteiro inteiro até a vitória, passo a passo.
+func _test_tutorial() -> void:
+	var tm := Missions.get_mission(Missions.TUTORIAL_INDEX)
+	check(Missions.validate(tm).is_empty(), "treinamento: mapa inválido %s" % str(Missions.validate(tm)))
+	check(not Missions.LIST.has(tm), "treinamento não pode estar na lista de missões (nem no lobby)")
+	var w := _new_world(Missions.TUTORIAL_INDEX, 1, "facil")
+	_god(w)
+	var c: Commander = w.commanders[0]
+	var tu := w.tutorial
+	check(tu != null, "treinamento: mundo sem roteiro")
+	if tu == null:
+		w.queue_free()
+		return
+	_run(w, 0.2, false)
+	check(tu.step == 0 and tu.target != Vector2.INF, "treinamento: primeiro passo sem marcador")
+	_run(w, 2.0, false)
+	check(tu.step == 0, "treinamento: passo avançou sem o jogador fazer nada")
+	var guard := 0
+	while not tu.finished and guard < Tutorial.STEPS.size() + 2:
+		guard += 1
+		var id := tu.step_id()
+		var before := tu.step
+		match id:
+			"move", "squad", "flower":
+				c.position = tu.target
+			"shoot", "grenade", "final":
+				_tut_kill_all(w)
+			"follow":
+				w.set_order(c, "seguir")
+			"lead":
+				c.position = tu.target
+				for sd in w.soldiers:
+					sd.position = tu.target + Vector2(20, 0)
+			"attack":
+				w.set_order(c, "atacar")
+				_run(w, 0.1, false)
+				check(w.bugs.size() >= 6, "treinamento: ATACAR não trouxe o grupo de insetos")
+				_run(w, 0.6, false)
+				_tut_kill_all(w)
+			"drops":
+				for pk in w.pickups.duplicate():
+					c.position = pk.position
+					_run(w, 0.05, false)
+			"support":
+				check(w.merit >= int(Bal.SUPPORT.squad.cost), "treinamento: mérito insuficiente para o apoio")
+				w.call_support(c, "squad")
+			"mother":
+				c.position = w.lz
+				_run(w, 1.2, false)
+				var born := false
+				for b in w.bugs:
+					if b.kind == "mother":
+						born = true
+				check(born, "treinamento: a matriarca não nasceu da flor")
+				for k in 4:
+					_tut_kill_all(w)
+					_run(w, 0.3, false)
+			"relay":
+				c.position = w.switches[0].position + Vector2(12, 0)
+				_run(w, Bal.STRUCTURES.switch_time + 0.3, false)
+		for k in 60:
+			_run(w, 0.1, false)
+			if tu.step != before or tu.finished:
+				break
+		check(tu.step != before or tu.finished, "treinamento: passo '%s' não terminou" % id)
+		if tu.step == before and not tu.finished:
+			break
+	_run(w, 1.0, false)
+	check(tu.finished and w.outcome == "victory", "treinamento: não terminou em vitória (passo %d, outcome '%s')" % [tu.step, w.outcome])
+	w.queue_free()
+
+
+func _tut_kill_all(w: World) -> void:
+	for n in w.nests.duplicate():
+		if not n.dead:
+			w.kill_enemy(n)
+	for b in w.bugs.duplicate():
+		if not b.dead:
+			w.kill_enemy(b)
 
 
 ## Continuar depois da derrota traz um esquadrão junto de cada comandante.

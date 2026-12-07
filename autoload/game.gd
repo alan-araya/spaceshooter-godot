@@ -10,6 +10,8 @@ var merit_total := 0
 var unlocked := 1
 var completed := {}
 var tutorial_seen := false # manual de campo já mostrado antes da primeira missão
+var tutorial_offered := false # a pergunta "quer fazer o treinamento?" já foi respondida
+var tutorial_done := false # fase de treinamento concluída
 var language := "" # código de LANGUAGES; vazio = ainda não escolhido (usa DEFAULT_LANGUAGE)
 const DEFAULT_LANGUAGE := "en_US"
 
@@ -45,6 +47,8 @@ func load_save() -> void:
 	difficulty = cfg.get_value("options", "difficulty", "normal")
 	gfx = clampi(cfg.get_value("options", "gfx", 2), 0, 2)
 	tutorial_seen = cfg.get_value("progress", "tutorial_seen", false)
+	tutorial_offered = cfg.get_value("progress", "tutorial_offered", false)
+	tutorial_done = cfg.get_value("progress", "tutorial_done", false)
 	language = cfg.get_value("options", "language", "")
 	room_server = cfg.get_value("options", "room_server", "")
 	last_room = cfg.get_value("options", "last_room", "")
@@ -59,10 +63,17 @@ func save() -> void:
 	cfg.set_value("options", "difficulty", difficulty)
 	cfg.set_value("options", "gfx", gfx)
 	cfg.set_value("progress", "tutorial_seen", tutorial_seen)
+	cfg.set_value("progress", "tutorial_offered", tutorial_offered)
+	cfg.set_value("progress", "tutorial_done", tutorial_done)
 	cfg.set_value("options", "language", language)
 	cfg.set_value("options", "room_server", room_server)
 	cfg.set_value("options", "last_room", last_room)
 	cfg.save(SAVE_PATH)
+
+
+## Primeira vez: sem histórico de jogo e sem ter respondido à pergunta do treinamento.
+func first_run() -> bool:
+	return not tutorial_offered and not tutorial_done and completed.is_empty() and merit_total == 0
 
 
 func mission_won(index: int, merit: int) -> void:

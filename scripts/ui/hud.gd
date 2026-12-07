@@ -105,6 +105,45 @@ func _draw() -> void:
 	_text(Vector2(14, by + 22), L.t("HUD_OBJECTIVE", {text = world.objective_text()}), 15, UiKit.AMBER)
 	var mname := L.t(world.mission.name)
 	_text(Vector2(W - 14 - _font.get_string_size(mname, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, by + 22), mname, 14, UiKit.DIM)
+	if world.tutorial != null and not world.tutorial.finished:
+		_draw_tutorial(world.tutorial)
+
+
+## Treinamento: cartão com o passo atual (título, o que fazer, teclas) e um marcador pulsando no alvo.
+## O cartão fica embaixo; sobe para o topo quando o comandante está atrás dele.
+func _draw_tutorial(tu: Tutorial) -> void:
+	var W := float(Bal.WORLD_W)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+	if tu.target != Vector2.INF and tu.gap <= 0.0:
+		var p := tu.target + Vector2(0, Bal.HUD_TOP)
+		draw_arc(p, 20.0 + pulse * 8.0, 0.0, TAU, 40, Color(1.0, 0.79, 0.29, 0.9 - pulse * 0.5), 3.0)
+		var ay := p.y - 40.0 - pulse * 8.0
+		draw_colored_polygon(PackedVector2Array([Vector2(p.x - 10, ay), Vector2(p.x + 10, ay), Vector2(p.x, ay + 13)]),
+			UiKit.AMBER)
+	var cw := 780.0
+	var ch := 120.0
+	var y := float(Bal.HUD_TOP + Bal.WORLD_H) - ch - 10.0
+	var hide_x := Vector2((W - cw) * 0.5 - 40.0, (W + cw) * 0.5 + 40.0)
+	for c in world.alive_commanders():
+		if c.position.y > Bal.WORLD_H - ch - 40.0 and c.position.x > hide_x.x and c.position.x < hide_x.y:
+			y = Bal.HUD_TOP + 84.0
+	if tu.target != Vector2.INF and tu.target.y > Bal.WORLD_H - ch - 30.0 and tu.target.x > hide_x.x and tu.target.x < hide_x.y:
+		y = Bal.HUD_TOP + 84.0
+	var r := Rect2((W - cw) * 0.5, y, cw, ch)
+	draw_rect(r, Color(0.06, 0.07, 0.09, 0.86))
+	draw_rect(r, UiKit.AMBER if tu.gap <= 0.0 else Color("7dff6b"), false, 2.0)
+	var x := r.position.x + 16.0
+	var head := L.t("TUT_PROGRESS_SHORT", {n = mini(tu.step + 1, Tutorial.STEPS.size()), total = Tutorial.STEPS.size()})
+	_text(Vector2(x, y + 20), head, 12, UiKit.DIM)
+	var skip := L.t("TUT_SKIP_HINT")
+	_text(Vector2(r.end.x - 16 - _font.get_string_size(skip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, y + 20), skip, 12, UiKit.DIM)
+	var title := L.t(tu.title_key())
+	if tu.gap > 0.0:
+		title = "✓ " + title + "  —  " + L.t("TUT_GOOD")
+	_text(Vector2(x, y + 42), title, 20, UiKit.AMBER if tu.gap <= 0.0 else Color("7dff6b"))
+	draw_multiline_string(_font, Vector2(x, y + 64), L.t(tu.text_key()), HORIZONTAL_ALIGNMENT_LEFT, cw - 32.0, 15, 2,
+		UiKit.TEXT, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+	_text(Vector2(x, y + ch - 10), L.t(tu.keys_key()), 13, Color("9fe8ff"))
 
 
 

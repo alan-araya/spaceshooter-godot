@@ -17,7 +17,7 @@ extends RefCounted
 ##  =  muro destrutível
 ##  +  portão (humanos passam, insetos derrubam)
 ##
-## OBJETIVOS: eliminate | nests | switches | survive (tempo) | hold (cota de abates) | retrieve
+## OBJETIVOS: eliminate | nests | switches | survive (tempo) | hold (cota de abates) | retrieve | tutorial (TUTORIAL)
 ## settings.hordes = { start, interval, size_min, size_max, edges = "nsew", mother_chance }: hordas pelas bordas
 ##   (depois de 60 s, mother_chance é a chance de uma matriarca vir junto).
 ##   Em defesas (survive/hold) vêm até o fim; nas outras, enquanto houver ninhos.
@@ -251,11 +251,46 @@ const LIST := [
 ]
 
 
+## TREINAMENTO: fase guiada passo a passo (scripts/sim/tutorial.gd). Fica fora de LIST (não entra na seleção
+## nem no lobby de rede); Game.mission_index = TUTORIAL_INDEX. Mapa inspirado na M1 (deserto ao amanhecer).
+const TUTORIAL_INDEX := -1
+const TUTORIAL := {
+	id = "tutorial", name = "TUT_NAME", theme = "desert", ambience = "dawn",
+	briefing = [],
+	objective = { type = "tutorial", text = "TUT_OBJ" },
+	# sem hordas, emboscadas, flores ou itens aleatórios: tudo aparece quando o passo pede
+	settings = { max_flowers = 0, ambush = false, pickup_interval = 999.0, nest_rate = 0.3, troops_bonus = 20 },
+	map = [
+			"........,,,.................##..........",
+			"..##.....,,..................#,,,.......",
+			"..###.........................,,........",
+			"...#.................,,,................",
+			"..........,,,........,,...........fff...",
+			".........,,,,.....................fff...",
+			"....................##............fff...",
+			"....................###.................",
+			".....................#..................",
+			"..........................,,,...........",
+			"...C.................................S..",
+			"........................................",
+			"....##..................................",
+			"...###.......................,,.....,,..",
+			"....#.....,,,.s.s.................fff...",
+			"..........,,,,.s..................fff...",
+			"..............s.s..,,.............fff...",
+			"..,,.........##...........###...........",
+			".,,,........###............#...........#",
+			".............#........................##",
+	],
+}
+
 static func count() -> int:
 	return LIST.size()
 
 
 static func get_mission(i: int) -> Dictionary:
+	if i == TUTORIAL_INDEX:
+		return TUTORIAL
 	return LIST[clampi(i, 0, LIST.size() - 1)]
 
 
@@ -283,7 +318,7 @@ static func validate(m: Dictionary) -> Array:
 		errors.append("%s: precisa de exatamente 1 'C'" % m.id)
 	if (t == "eliminate" or t == "nests") and joined.count("N") == 0:
 		errors.append("%s: objetivo '%s' sem ninhos" % [m.id, t])
-	if t == "switches" and joined.count("S") == 0:
+	if (t == "switches" or t == "tutorial") and joined.count("S") == 0:
 		errors.append("%s: objetivo 'switches' sem relés" % m.id)
 	if (t == "survive" or t == "hold") and joined.count("G") != 1:
 		errors.append("%s: objetivo '%s' precisa de 1 'G'" % [m.id, t])

@@ -60,7 +60,9 @@ Defender, Seguir) a quem está perto e cuida do resto com o seu fuzil, granadas 
   como autoridade e verificação de versão.
 - **Visual com luz dinâmica 2D**: mapas de relevo nos sprites, sombras do sol, brilho, clima e hora do dia por
   missão, partículas e pós-processamento. Três níveis de qualidade.
-- **Manual de campo ilustrado** antes da primeira missão: controles, co-op, ordens e cada inimigo.
+- **Treinamento guiado** na primeira vez (dá para pular): 13 passos num mapa próprio, um elemento por vez
+  (mover, atirar, ordens, granadas, itens, apoio, flores, matriarca, relés), depois do **manual de campo
+  ilustrado** com controles, co-op, ordens e cada inimigo.
 - **7 idiomas**: English (padrão), Português (Brasil), Português (Portugal), Español, Deutsch, 日本語, 简体中文.
 
 ### Missões
@@ -181,6 +183,8 @@ godot --path . -- --mission=4 --autostart --players=2 --difficulty=dificil
 - `--mission=N` vai direto ao briefing da missão N; com `--autostart` pula o briefing.
 - `--unlockall` libera todas as missões na seleção.
 - `--lang=ja` escolhe o idioma; `--manual=N` abre o manual de campo na página N.
+- `--tutorial` abre direto o treinamento (`--tutorial-step=N` começa no passo N); `--tutorial-offer` mostra a
+  pergunta de primeira vez.
 - `--gfx=alto|medio|baixo` escolhe a qualidade gráfica só nesta execução; `--seed=N` fixa a semente da missão.
 - `--shot=arquivo.png --shot-after=5 --quit-after-shot` salva um screenshot e sai.
 - F9 (build de depuração): destrói todos os ninhos.

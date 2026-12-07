@@ -49,6 +49,9 @@ a troca de arte 2D → 3D não toque na lógica (ver §8).
 
 ## 3. Fluxo de telas
 
+Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do menu → Fazer: Manual de campo →
+[Treinamento] → Missão 1 · Pular: [Briefing da Missão 1].
+
 ```
 [Splash] → [Menu principal] ─┬─ Jogar ──→ [Seleção de missão] → [Briefing] → [Jogo] → [Resultado]
                               │                                        ↑          │ pausa
@@ -74,6 +77,40 @@ a troca de arte 2D → 3D não toque na lógica (ver §8).
 - Ilustrações das páginas 1 e 3 geradas no Codex (`art_src/codex/tutorial/prompt_*.md`) →
   `python -I tools/process_art.py tutorial` → `assets/ui/`.
 - Navegação por teclado (setas/WASD + Enter) e controle (D-pad + A).
+
+### 3.1.2 Treinamento (fase tutorial)
+- **Pergunta de primeira vez**: sem histórico (`Game.first_run()`: sem missão concluída, sem mérito e sem ter
+  respondido), o jogo abre em "PRIMEIRA VEZ NO CAMPO?" com **Fazer o treinamento**, **Pular — ir para a
+  Missão 1** e o botão de idioma. A resposta fica salva (`tutorial_offered`).
+- **Fazer**: o manual de campo (como jogar) abre antes, com o botão COMEÇAR TREINAMENTO. **Pular**: vai ao
+  briefing da Missão 1 (o manual ainda aparece uma vez no COMEÇAR, como antes).
+- Também na seleção de missão (**TREINAMENTO**, com ✓ quando concluído) e no menu de pausa
+  (**Pular treinamento** → Missão 1). Sempre no Recruta; só local (fica fora do lobby de rede).
+- Mapa próprio inspirado na Missão 1 (deserto ao amanhecer): `Missions.TUTORIAL`, fora de `LIST`
+  (`Game.mission_index = Missions.TUTORIAL_INDEX` = -1). Sem hordas, emboscadas, flores ou itens aleatórios.
+- Roteiro em `scripts/sim/tutorial.gd`: 13 passos, um elemento por vez, cada um cria o que precisa em posições
+  fixas e termina quando o jogador faz o que foi pedido. Entre passos, 1,6 s de "MUITO BEM!".
+
+| # | Passo | O que o jogador faz |
+|---|---|---|
+| 1 | Mova-se | anda até o marcador |
+| 2 | Atire | 3 aracnídeos saem do chão; trava de mira |
+| 3 | Encontre seu pelotão | vai até o acampamento (soldados em NORMAL não o seguem) |
+| 4 | Ordem: Seguir | troca a ordem perto deles (anel colorido) |
+| 5 | Lidere o pelotão | leva 3+ soldados até o marcador |
+| 6 | Ordem: Atacar | o grupo de insetos aparece quando a ordem é dada; o pelotão avança |
+| 7 | Granada | ninho de 22 de vida que não solta insetos: duas granadas |
+| 8 | Itens no chão | granadas, lança-chamas e reforços (buggies) |
+| 9 | Barra de apoio | recebe mérito e chama o novo esquadrão (1 / ↑) |
+| 10 | Flores | pisa na flor aberta |
+| 11 | Matriarca | um aracnídeo toca a outra flor e vira matriarca; derrubar ela e os filhotes |
+| 12 | Relé | fica parado ao lado até religar |
+| 13 | Prova final | destrói um ninho de verdade (com insetos) |
+
+- HUD: cartão com passo, título, instrução e teclas (teclado e controle), embaixo; sobe para o topo quando o
+  comandante ou o alvo está atrás dele. Marcador pulsando com seta no alvo. Rodapé: "Passo N/13: título".
+- Resultado: TREINAMENTO CONCLUÍDO → **Começar a Missão 1**, Repetir, Menu (`Game.tutorial_done`).
+- Depuração: `-- --tutorial` (direto na fase), `--tutorial-step=N`, `--tutorial-offer` (a pergunta).
 
 ### 3.2 Seleção de missão
 - Lista das missões com nome, cenário e status (bloqueada / disponível / concluída).
