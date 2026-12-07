@@ -24,6 +24,9 @@ const LANGUAGE_NAMES := {
 }
 ## Qualidade gráfica: 2 = alto (tudo), 1 = médio (menos luzes), 0 = baixo (sem luzes dinâmicas nem brilho).
 var gfx := 2
+## Volumes (0..1) dos canais de áudio: geral, música, efeitos do jogo e sons da interface (Sfx.apply_volumes).
+var volume := { master = 1.0, music = 0.6, sfx = 0.75, ui = 0.8 }
+const VOLUME_KEYS := ["master", "music", "sfx", "ui"]
 var room_server := "" # servidor de salas do modo online (URL); vazio = Net.ROOM_SERVER_DEFAULT
 var last_room := "" # último código de sala digitado
 
@@ -52,6 +55,8 @@ func load_save() -> void:
 	language = cfg.get_value("options", "language", "")
 	room_server = cfg.get_value("options", "room_server", "")
 	last_room = cfg.get_value("options", "last_room", "")
+	for k in VOLUME_KEYS:
+		volume[k] = clampf(float(cfg.get_value("audio", k, volume[k])), 0.0, 1.0)
 
 
 func save() -> void:
@@ -68,6 +73,8 @@ func save() -> void:
 	cfg.set_value("options", "language", language)
 	cfg.set_value("options", "room_server", room_server)
 	cfg.set_value("options", "last_room", last_room)
+	for k in VOLUME_KEYS:
+		cfg.set_value("audio", k, volume[k])
 	cfg.save(SAVE_PATH)
 
 

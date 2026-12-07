@@ -16,6 +16,8 @@ const CELL := {
 	flower = Vector2i(35, 5), mother = Vector2i(35, 15), final = Vector2i(36, 2),
 }
 const SHOOT_BUGS := [Vector2i(17, 3), Vector2i(18, 5), Vector2i(17, 7)]
+## o pelotão pousa no passo 3 (antes disso, os soldados acampados matariam os insetos do passo 2 sozinhos)
+const SQUAD := [Vector2i(14, 14), Vector2i(16, 14), Vector2i(15, 15), Vector2i(14, 16), Vector2i(16, 16)]
 const ATTACK_BUGS := [Vector2i(32, 12), Vector2i(33, 13), Vector2i(32, 14), Vector2i(34, 12), Vector2i(34, 14), Vector2i(33, 15)]
 const DROPS := [[Vector2i(31, 6), "grenades"], [Vector2i(33, 8), "flame"], [Vector2i(31, 10), "reinforce"]]
 
@@ -100,6 +102,9 @@ func _enter() -> void:
 				_spawn_bug(_cell(c))
 		"squad":
 			target = _cell(CELL.squad)
+			for i in SQUAD.size():
+				world.spawn_soldier(_cell(SQUAD[i]), 0, 0.7 + i * 0.18)
+			world.sfx("engine", target.x)
 		"lead":
 			target = _cell(CELL.lead)
 		"grenade":

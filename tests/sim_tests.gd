@@ -30,6 +30,8 @@ func run(m: Node) -> void:
 	_test_player_scale()
 	_test_support_bar()
 	_test_tutorial()
+	_test_veteran_ease()
+	_test_audio_buses()
 	_test_continue_squad()
 	_test_team_uniform()
 	_test_hive_rage()
@@ -422,6 +424,38 @@ func _test_tutorial() -> void:
 	_run(w, 1.0, false)
 	check(tu.finished and w.outcome == "victory", "treinamento: não terminou em vitória (passo %d, outcome '%s')" % [tu.step, w.outcome])
 	w.queue_free()
+
+
+## Veterano 15% mais leve nas missões 4–6 (settings.ease); as outras e os outros níveis ficam como estão.
+func _test_veteran_ease() -> void:
+	var base: float = Bal.DIFFICULTY.dificil.spawn
+	for id in ["m4", "m5", "m6"]:
+		var w := _new_world(_idx(id), 1, "dificil")
+		check(is_equal_approx(float(w.diff.spawn), base * 0.85), "%s: Veterano sem o alívio de 15%%" % id)
+		w.queue_free()
+	var w1 := _new_world(_idx("m1"), 1, "dificil")
+	check(is_equal_approx(float(w1.diff.spawn), base), "m1: Veterano não deveria mudar")
+	w1.queue_free()
+	var w4 := _new_world(_idx("m4"), 1, "normal")
+	check(is_equal_approx(float(w4.diff.spawn), float(Bal.DIFFICULTY.normal.spawn)), "m4: Soldado não deveria mudar")
+	w4.queue_free()
+	check(is_equal_approx(float(Bal.DIFFICULTY.dificil.spawn), base), "o alívio alterou a tabela de dificuldades")
+
+
+## Canais de áudio criados e volumes aplicados (0 = mudo).
+func _test_audio_buses() -> void:
+	for b in ["Music", "SFX", "UI"]:
+		check(AudioServer.get_bus_index(b) >= 0, "canal de áudio '%s' não existe" % b)
+	var old: float = Game.volume.sfx
+	Game.volume.sfx = 0.0
+	Sfx.apply_volumes()
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "volume 0 não emudece os efeitos")
+	Game.volume.sfx = old
+	Sfx.apply_volumes()
+	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "efeitos continuam mudos")
+	check(Sfx._music != null and Sfx._music.stream != null, "música do menu não carregou")
+	if Sfx._music != null and Sfx._music.stream is AudioStreamWAV:
+		check((Sfx._music.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "música do menu sem loop")
 
 
 func _tut_kill_all(w: World) -> void:

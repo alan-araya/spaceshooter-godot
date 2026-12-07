@@ -31,6 +31,8 @@ extends RefCounted
 ##   estes valores substituem os de hordes (ex.: fluxo contínuo por todas as bordas até o fim da defesa).
 ## settings.pressure = { normal = x, dificil = y }: multiplicador das hordas da missão por dificuldade
 ##   (frequência desde o início, crescimento por minuto e menor intervalo). Ausente = 1.
+## settings.ease = { dificil = 0.85 }: alivia a dificuldade inteira da missão naquele nível: multiplica o ritmo
+##   de nascimento (ninhos, hordas, matriarcas, cota de abates) e a escalada, e espaça as emboscadas. Ausente = 1.
 
 const LIST := [
 	{
@@ -150,6 +152,7 @@ const LIST := [
 		objective = { type = "hold", kills = 650, text = "M4_OBJ" },
 		settings = { max_flowers = 3, ambush = false, pickup_interval = 0.8,
 			pressure = { facil = 0.7 }, # Recruta mais leve; Soldado/Veterano no padrão
+			ease = { dificil = 0.85 }, # Veterano 15% mais leve (playtest 2026-12-07)
 			# enxame contínuo por várias frentes desde o começo (2 grupos por onda); sem ninhos, 3 grupos e mais rápido
 			hordes = { start = 10.0, interval = 3.8, min_interval = 1.0, size_min = 3, size_max = 5, groups = 2,
 				edges = "nwe", mother_chance = 0.1, growth = 0.315, # crescimento −10% (playtest 2026-11-23)
@@ -189,6 +192,7 @@ const LIST := [
 		objective = { type = "survive", time = 240.0, text = "M5_OBJ" },
 		settings = { max_flowers = 3, ambush = false, pickup_interval = 0.7, troops_bonus = 4,
 			pressure = { normal = 1.3, dificil = 1.5 }, # Soldado +30% desde o início; Veterano bem acima
+			ease = { dificil = 0.85 }, # Veterano 15% mais leve (playtest 2026-12-07)
 			# enxame quase contínuo: grupos pequenos a cada ~2 s, que crescem e ficam mais frequentes com o tempo
 			hordes = { start = 20.0, interval = 2.0, min_interval = 0.7, size_min = 2, size_max = 3, edges = "nsew",
 				mother_chance = 0.04, growth = 0.42 } },
@@ -224,7 +228,8 @@ const LIST := [
 			"M6_BRIEF_4",
 		],
 		objective = { type = "retrieve", text = "M6_OBJ" },
-		settings = { max_flowers = 4, ambush = true, pickup_interval = 0.8, nest_rate = 1.2 },
+		settings = { max_flowers = 4, ambush = true, pickup_interval = 0.8, nest_rate = 1.2,
+			ease = { dificil = 0.85 } }, # Veterano 15% mais leve (playtest 2026-12-07)
 		map = [
 			"########################################",
 			"#______#____,,,,______#______,,,,,_____#",
@@ -275,9 +280,9 @@ const TUTORIAL := {
 			"........................................",
 			"....##..................................",
 			"...###.......................,,.....,,..",
-			"....#.....,,,.s.s.................fff...",
-			"..........,,,,.s..................fff...",
-			"..............s.s..,,.............fff...",
+			"....#.....,,,.....................fff...",
+			"..........,,,,....................fff...",
+			"...................,,.............fff...",
 			"..,,.........##...........###...........",
 			".,,,........###............#...........#",
 			".............#........................##",
