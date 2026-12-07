@@ -54,6 +54,7 @@ var horde_toast_at := -99.0
 var rage_at := -1.0 # quando a colmeia se enfureceu (todos os ninhos caíram e a missão tem hordes.after_nests)
 var clear_timer := 0.0
 var generator: Prop = null
+var tutorial: Tutorial = null # roteiro da fase de treinamento (objetivo "tutorial")
 var crystal = null # Dictionary: p, carried, carrier
 var extraction := Vector2.INF
 var lz := Vector2.ZERO
@@ -162,6 +163,8 @@ func setup(mission_index: int, difficulty: String, players: int, seed_v: int = 1
 		unit_tint = Color(ub, ub, ub)
 	_make_layers()
 	_load_map(players)
+	if mission.objective.type == "tutorial":
+		tutorial = Tutorial.new(self)
 	_build_ground(seed_v)
 	lights.build_fixed()
 	total_nests = 0
@@ -1282,6 +1285,8 @@ func update(dt: float) -> void:
 	_update_hordes(dt)
 	_update_hazards(dt)
 	_update_switches_and_crystal(dt)
+	if tutorial != null and outcome == "":
+		tutorial.tick(dt)
 	_prof("support")
 	fx.tick(dt)
 	lights.update(dt)
@@ -1763,6 +1768,8 @@ func _objective_update() -> String:
 				outcome_reason = "END_GENERATOR_LOST"
 				return "failed"
 			return "done" if stats.kills >= int(def.kills * diff.spawn * crowd) else ""
+		"tutorial":
+			return "done" if tutorial != null and tutorial.finished else ""
 		"retrieve":
 			if crystal != null and crystal.carried and crystal.carrier != null and not crystal.carrier.dead:
 				if crystal.carrier.position.distance_to(extraction) < 32.0:
@@ -1816,6 +1823,9 @@ func objective_parts() -> Array:
 			if not crystal.carried:
 				return ["OBJ_TAKE_CRYSTAL", {}]
 			return ["OBJ_CARRY_CRYSTAL", {}]
+		"tutorial":
+			if tutorial != null:
+				return tutorial.objective_parts()
 	return [def.text, {}]
 
 

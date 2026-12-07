@@ -24,6 +24,8 @@ extends Node
 ##               variação e perda de pacotes não confiáveis) — para testar sem VPN
 ##   --nettable  deixa a tabela de jogadores (Tab) aberta, para screenshot
 ##   --room-server=URL   servidor de salas do modo online · --net-host-online (hospeda e imprime o código)
+##   --tutorial   abre direto a fase de treinamento (--tutorial-step=N começa no passo N) · --tutorial-offer
+##     mostra a pergunta de primeira vez
 ##   --net-join-code=CÓDIGO   entra numa sala online · --net-relay força o relay TURN (teste) · --net-menu abre a tela de rede
 
 enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY }
@@ -122,11 +124,20 @@ func _ready() -> void:
 		if args["manual"] != "1":
 			m._go(int(args["manual"]) - 1)
 		return
+	if args.has("tutorial"): # direto na fase de treinamento (testes e screenshots)
+		Game.mission_index = Missions.TUTORIAL_INDEX
+		start_mission()
+		return
+	if args.has("tutorial-offer"):
+		show_tutorial_offer()
+		return
 	if args.has("mission"):
 		if args.has("autostart"):
 			start_mission()
 		else:
 			show_briefing()
+	elif Game.first_run():
+		show_tutorial_offer()
 	else:
 		show_menu()
 
@@ -297,6 +308,88 @@ func show_manual(then: Callable, finish_text: String) -> FieldManual:
 	return m
 
 
+# =============================================================================
+# treinamento (fase tutorial)
+# =============================================================================
+
+## Primeira vez que o jogo abre, sem histórico: pergunta se quer fazer o treinamento.
+func show_tutorial_offer() -> void:
+	screen = Screen.MENU
+	_end_world()
+	var root := _screen_root()
+	_background(root)
+	var box := _center_box(root, 60)
+	var v := _panel(box, 760)
+	v.add_child(UiKit.label(L.t("TUT_OFFER_TITLE"), 34, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
+	var txt := UiKit.label(L.t("TUT_OFFER_TEXT"), 18, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.custom_minimum_size = Vector2(720, 0)
+	v.add_child(txt)
+	var yes := UiKit.button(L.t("TUT_OFFER_YES"), _tutorial_from_offer, 760)
+	box.add_child(yes)
+	box.add_child(UiKit.button(L.t("TUT_OFFER_SKIP"), _skip_tutorial, 760))
+	var cycle_lang := func() -> void:
+		Game.cycle_language()
+		show_tutorial_offer()
+		_focus_index(2)
+	box.add_child(UiKit.button(L.t("MENU_LANGUAGE", {name = Game.LANGUAGE_NAMES[Game.language]}), cycle_lang, 760))
+	yes.grab_focus.call_deferred()
+
+
+func _tutorial_from_offer() -> void:
+	Game.tutorial_offered = true
+	Game.save()
+	start_tutorial(true)
+
+
+## Treinamento: o manual de campo (como jogar) vem antes na primeira vez.
+func start_tutorial(with_manual: bool) -> void:
+	Game.mission_index = Missions.TUTORIAL_INDEX
+	if with_manual:
+		Game.tutorial_seen = true
+		Game.save()
+		show_manual(start_mission.bind(-1, -1), L.t("TUT_START"))
+		return
+	start_mission()
+
+
+## Pular o treinamento: vai para a Missão 1 de verdade.
+func _skip_tutorial() -> void:
+	Game.tutorial_offered = true
+	Game.save()
+	Game.mission_index = 0
+	show_briefing()
+
+
+func _is_tutorial() -> bool:
+	return Game.mission_index == Missions.TUTORIAL_INDEX and not Net.is_online()
+
+
+func _show_tutorial_result(win: bool) -> void:
+	if win:
+		Game.tutorial_done = true
+		Game.tutorial_offered = true
+		Game.save()
+	var root := _screen_root(0.6)
+	var box := _center_box(root)
+	var v := _panel(box, 680)
+	v.add_child(UiKit.label(L.t("TUT_RESULT_WIN") if win else L.t("RESULT_LOSE"), 36,
+		Color("7dff6b") if win else Color("ff5a5a"), HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UiKit.label(L.t("TUT_RESULT_TEXT") if win else L.t(world.outcome_reason), 18, UiKit.TEXT,
+		HORIZONTAL_ALIGNMENT_CENTER))
+	var t := int(world.time)
+	v.add_child(UiKit.label(L.t("RESULT_TIME", {time = "%d:%02d" % [t / 60, t % 60]}), 17, UiKit.TEXT,
+		HORIZONTAL_ALIGNMENT_CENTER))
+	var go := func() -> void:
+		Game.mission_index = 0
+		show_briefing()
+	var first := UiKit.button(L.t("TUT_GO_M1"), go, 680)
+	box.add_child(first)
+	box.add_child(UiKit.button(L.t("TUT_RETRY"), start_mission.bind(-1, -1), 680))
+	box.add_child(UiKit.button(L.t("PAUSE_MAIN_MENU"), show_menu, 680))
+	first.grab_focus.call_deferred()
+
+
 ## COMEÇAR no briefing: na primeira vez da missão 1, o manual vem antes.
 func _begin_from_briefing() -> void:
 	if Game.mission_index == 0 and not Game.tutorial_seen:
@@ -315,6 +408,9 @@ func show_select() -> void:
 	var box := _center_box(root)
 	box.add_child(UiKit.label(L.t("SELECT_TITLE"), 34, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(UiKit.label(L.t("SELECT_MERIT", {m = Game.merit_total}), 16, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	var tut := UiKit.button(L.t("SELECT_TUTORIAL") + (" ✓" if Game.tutorial_done else ""),
+		func(): start_tutorial(not Game.tutorial_seen), 520)
+	box.add_child(tut)
 	var first: Button = null
 	for i in Missions.count():
 		var m := Missions.get_mission(i)
@@ -328,8 +424,7 @@ func show_select() -> void:
 		if first == null and not b.disabled:
 			first = b
 	box.add_child(UiKit.button(L.t("BACK"), show_menu, 520))
-	if first != null:
-		first.grab_focus.call_deferred()
+	(first if first != null else tut).grab_focus.call_deferred()
 
 
 func _briefing_lines(v: VBoxContainer, mission_index: int, difficulty: String, players: int) -> void:
@@ -437,7 +532,7 @@ func _host() -> void:
 	if err != OK:
 		show_net_menu(L.t("NET_HOST_FAILED", {err = err, port = Net.DEFAULT_PORT}))
 		return
-	Net.set_lobby(Game.mission_index, Game.difficulty)
+	Net.set_lobby(maxi(Game.mission_index, 0), Game.difficulty) # o treinamento não existe em rede
 	show_lobby()
 
 
@@ -460,7 +555,7 @@ func _host_online() -> void:
 		return
 	if args.has("net-log"):
 		print("NET room=", Net.room_code)
-	Net.set_lobby(Game.mission_index, Game.difficulty)
+	Net.set_lobby(maxi(Game.mission_index, 0), Game.difficulty) # o treinamento não existe em rede
 	show_lobby()
 
 
@@ -603,7 +698,8 @@ func start_mission(seed_v: int = -1, players: int = -1) -> void:
 	world = World.new()
 	world.name = "World"
 	game_root.add_child(world)
-	world.setup(Game.mission_index, Game.difficulty, players, seed_v)
+	var difficulty := "facil" if _is_tutorial() else Game.difficulty # o treinamento é sempre no Recruta
+	world.setup(Game.mission_index, difficulty, players, seed_v)
 	world.shake_requested.connect(func(a: float): shake = maxf(shake, a))
 	world.shock_requested.connect(stage.add_shock)
 	_hp_seen = {}
@@ -634,6 +730,8 @@ func start_mission(seed_v: int = -1, players: int = -1) -> void:
 	net_table.force = args.has("nettable")
 	hud_layer.add_child(net_table)
 	world.toast(world.mission.name, UiKit.AMBER)
+	if world.tutorial != null and args.has("tutorial-step"): # depuração/screenshot: começa no passo N (1 = primeiro)
+		world.tutorial.step = clampi(int(args["tutorial-step"]) - 1, 0, Tutorial.STEPS.size() - 1)
 	screen = Screen.PLAYING
 	_net_frame = 0
 	_client_outcome_t = 0.0
@@ -692,6 +790,8 @@ func show_pause() -> void:
 	var cont := UiKit.button(L.t("PAUSE_RESUME"), _resume)
 	box.add_child(cont)
 	box.add_child(UiKit.button(L.t("PAUSE_RESTART"), start_mission.bind(-1, -1)))
+	if _is_tutorial():
+		box.add_child(UiKit.button(L.t("TUT_SKIP"), _skip_tutorial))
 	box.add_child(UiKit.button(L.t("PAUSE_MAIN_MENU"), show_menu))
 	cont.grab_focus.call_deferred()
 
@@ -713,6 +813,9 @@ func _show_net_overlay() -> void:
 func show_result() -> void:
 	screen = Screen.RESULT
 	var win := world.outcome == "victory"
+	if _is_tutorial():
+		_show_tutorial_result(win)
+		return
 	if win:
 		Game.mission_won(Game.mission_index, world.merit)
 	else:

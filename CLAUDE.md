@@ -36,7 +36,10 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   `Windows Desktop` de `export_presets.cfg` (versionado; é o mesmo do Projeto → Exportar) e os modelos de exportação
   instalados. Tela cheia só no build via `window/size/mode.release=3`. Nunca copie o editor como executável.
 - PDF de um documento: `python -I -X utf8 tools/build_pdf.py docs/DEVELOPMENT_JOURNEY.md` (usa o Chrome/Edge).
-- Manual de campo (tutorial): `-- --manual=N` abre na página N (screenshot).
+- Manual de campo: `-- --manual=N` abre na página N (screenshot).
+- Treinamento (fase tutorial, `scripts/sim/tutorial.gd`, mapa `Missions.TUTORIAL`): `-- --tutorial`
+  (`--tutorial-step=N` pula para o passo N), `-- --tutorial-offer` (pergunta de primeira vez). Passo novo = id em
+  `Tutorial.STEPS` + `_enter`/`_check` + chaves `TUT_<ID>_TITLE/_TEXT/_KEYS`; o teste `_test_tutorial` percorre todos.
 
 ## Regras do projeto
 1. **IP**: mecânicas do Triumph! WAR 2099 podem ser replicadas; sprites, sons, mapas, textos e nomes não.
