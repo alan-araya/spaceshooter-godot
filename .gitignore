@@ -13,3 +13,8 @@ Thumbs.db
 art_src/codex/**/events.jsonl
 art_src/codex/**/stderr.log
 art_src/codex/**/last-message.md
+
+# Worker da Cloudflare
+server/worker/node_modules/
+server/worker/.wrangler/
+server/worker/.dev.vars

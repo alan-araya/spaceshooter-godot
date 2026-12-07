@@ -22,7 +22,7 @@ const LANGUAGE_NAMES := {
 }
 ## Qualidade gráfica: 2 = alto (tudo), 1 = médio (menos luzes), 0 = baixo (sem luzes dinâmicas nem brilho).
 var gfx := 2
-var noray_server := "" # servidor do modo online (host:porta); vazio = Net.NORAY_DEFAULT
+var room_server := "" # servidor de salas do modo online (URL); vazio = Net.ROOM_SERVER_DEFAULT
 var last_room := "" # último código de sala digitado
 
 const GFX_LABELS := ["GFX_LOW", "GFX_MEDIUM", "GFX_HIGH"] # chaves de i18n
@@ -46,7 +46,7 @@ func load_save() -> void:
 	gfx = clampi(cfg.get_value("options", "gfx", 2), 0, 2)
 	tutorial_seen = cfg.get_value("progress", "tutorial_seen", false)
 	language = cfg.get_value("options", "language", "")
-	noray_server = cfg.get_value("options", "noray_server", "")
+	room_server = cfg.get_value("options", "room_server", "")
 	last_room = cfg.get_value("options", "last_room", "")
 
 
@@ -60,7 +60,7 @@ func save() -> void:
 	cfg.set_value("options", "gfx", gfx)
 	cfg.set_value("progress", "tutorial_seen", tutorial_seen)
 	cfg.set_value("options", "language", language)
-	cfg.set_value("options", "noray_server", noray_server)
+	cfg.set_value("options", "room_server", room_server)
 	cfg.set_value("options", "last_room", last_room)
 	cfg.save(SAVE_PATH)
 
