@@ -3,11 +3,23 @@ extends RefCounted
 ## Monta a textura do chão da missão (1280×640) a partir da grade, em vista 3/4:
 ## areia em mosaico, platôs com topo + paredão voltado para baixo, ácido, piso metálico,
 ## trilhas, solo fértil e "território alienígena" (trepadeiras roxas) em volta dos ninhos.
+## Temas com textura própria (THEME_TEX): "cave" (pedra escura, veios e cristais no '^') e "temple" (areia por fora,
+## lajes no '_' e blocos lavrados no '#').
 ## Usa as texturas do Art (PNG ou placeholder procedural).
 ## Sai em duas imagens: `base` (chão, ácido, manchas) e `top` (platôs de rocha, transparente no
 ## resto). As sombras projetadas ficam ENTRE as duas, para não caírem em cima das rochas.
 
 const T := 32
+## Texturas por tema: chão, topo da rocha, paredão (as que faltam aqui ficam com as do deserto).
+const THEME_TEX := {
+	cave = { ground = "ground_cave", vein = "ground_cave_vein", rock = "rock_cave", cliff = "cliff_cave" },
+	temple = { floor = "ground_temple", vein = "ground_temple_vein", rock = "rock_temple", cliff = "cliff_temple" },
+}
+## Cor dos pedregulhos soltos por tema (corpo, luz, sombra).
+const PEBBLES := {
+	"": [Color("a8703a"), Color("d09a5a"), Color("6e4422")],
+	"cave": [Color("4a5266"), Color("7a86a0"), Color("272c3a")],
+}
 
 
 static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> Dictionary:
@@ -18,10 +30,15 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
 	var top := Image.create(W, H, false, Image.FORMAT_RGBA8) # platôs (camada de cima)
 	var faces: Array = [] # Rect2i dos paredões em `top` (recebem relevo de face vertical)
-	var sand := Art.image("ground_sand")
-	var rock := Art.image("rock_top")
-	var cliff := Art.image("cliff")
+	var tt: Dictionary = THEME_TEX.get(theme, {})
+	var sand := Art.image(tt.get("ground", "ground_sand"))
+	var rock := Art.image(tt.get("rock", "rock_top"))
+	var cliff := Art.image(tt.get("cliff", "cliff"))
 	var creep := Art.image("creep_ground")
+	var vein: Image = Art.image(tt.vein) if tt.has("vein") else null
+	var slabs: Image = Art.image(tt.floor) if tt.has("floor") else null
+	var crystals := theme == "cave" or theme == "temple" # '^' vira aglomerado de cristal
+	var peb: Array = PEBBLES.get(theme, PEBBLES[""])
 
 	# 1) base: areia em mosaico (ou piso metálico na colmeia/instalação)
 	if theme == "hive":
@@ -42,6 +59,8 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 			_blend_centered(img, shade_d if n % 2 == 0 else shade_l, Vector2i(rnd.randi_range(0, W), rnd.randi_range(0, H)))
 
 	var dark := _patch(sand, rnd, Color(0.82, 0.7, 0.55), 0.45, 56)
+	if theme == "cave" and vein != null:
+		dark = _patch(vein, rnd, Color(1, 1, 1), 0.85, 64) # veios de cristal no lugar da mancha escura
 	var trail := _patch(sand, rnd, Color(1.25, 1.18, 1.05), 0.6, 48)
 	var fertile := _fertile_patch(sand, rnd)
 	var metal2 := _metal_tile(rnd)
@@ -61,7 +80,9 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 				58: # ':'
 					_blend_centered(img, trail, pos + Vector2i(T / 2, T / 2))
 				95: # '_'
-					if theme != "hive":
+					if slabs != null: # lajes do templo, amostradas pela posição (emendam de uma casa para outra)
+						img.blit_rect(slabs, Rect2i(pos.x % slabs.get_width(), pos.y % slabs.get_height(), T, T), pos)
+					elif theme != "hive":
 						img.blit_rect(metal2, Rect2i(0, 0, T, T), pos)
 				102: # 'f'
 					_blend_centered(img, fertile, pos + Vector2i(T / 2, T / 2))
@@ -74,7 +95,7 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 			var pi := grid.idx(px, py)
 			if grid.kind[pi] != Grid.GROUND or grid.deco[pi] == 95: # 95 = piso metálico
 				continue
-			_boulder(img, Vector2(px * T + rnd.randi_range(3, T - 3), py * T + rnd.randi_range(3, T - 3)), rnd.randf_range(1.0, 2.4))
+			_boulder(img, Vector2(px * T + rnd.randi_range(3, T - 3), py * T + rnd.randi_range(3, T - 3)), rnd.randf_range(1.0, 2.4), peb)
 
 	# 3) território alienígena em volta dos ninhos (trepadeiras roxas e casulos)
 	var blob := Art.image("creep_blob")
@@ -95,7 +116,23 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 				_acid_cell(img, grid, cx, cy, rnd)
 			elif k == Grid.ROCK:
 				var alien := grid.deco_at(cx, cy) == 94 # '^'
-				_rock_cell(top, grid, cx, cy, rock, cliff, alien, theme == "hive", rnd, faces)
+				_rock_cell(top, grid, cx, cy, rock, cliff, alien and not crystals, theme == "hive", rnd, faces)
+	# 4a) cristais em cima dos '^' (caverna e santuário do templo): sprite em 3/4 "em pé" na casa
+	if crystals and Art.has_file("crystal_cluster"):
+		var cl := Art.image("crystal_cluster")
+		var fw: int = cl.get_width() / 3
+		for cy in grid.rows:
+			for cx in grid.cols:
+				if grid.kind[grid.idx(cx, cy)] != Grid.ROCK or grid.deco_at(cx, cy) != 94:
+					continue
+				var fr := rnd.randi_range(0, 2)
+				var dst := Vector2i(cx * T, cy * T + T - cl.get_height() + 2)
+				var src := Rect2i(fr * fw, 0, fw, cl.get_height())
+				if dst.y < 0:
+					src.position.y -= dst.y
+					src.size.y += dst.y
+					dst.y = 0
+				top.blend_rect(cl, src, dst)
 
 	# 4b) oclusão: o chão escurece junto à base das rochas
 	var ao_below := _fade(T, 14, Vector2i(0, 1), 0.46)
@@ -123,7 +160,7 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 				if grid.kind[grid.idx(cx, cy)] == Grid.ROCK and grid.kind[grid.idx(cx, cy + 1)] == Grid.GROUND and rnd.randf() < 0.45:
 					var bx := cx * T + rnd.randi_range(4, T - 4)
 					var by := (cy + 1) * T + rnd.randi_range(7, 12)
-					_boulder(img, Vector2(bx, by), rnd.randf_range(3.0, 6.0))
+					_boulder(img, Vector2(bx, by), rnd.randf_range(3.0, 6.0), peb)
 	return { base = img, top = top, faces = faces }
 
 
@@ -409,10 +446,10 @@ static func _rock_cell(img: Image, grid: Grid, cx: int, cy: int, rock: Image, cl
 			img.blend_rect(_solid(3, total, Color(0, 0, 0, 0.35)), Rect2i(0, 0, 3, src.size.y), Vector2i(x0 + T - 3, dst.y))
 
 
-static func _boulder(img: Image, c: Vector2, rad: float) -> void:
-	var col := Color("a8703a")
-	var hi := Color("d09a5a")
-	var lo := Color("6e4422")
+static func _boulder(img: Image, c: Vector2, rad: float, pal: Array) -> void:
+	var col: Color = pal[0]
+	var hi: Color = pal[1]
+	var lo: Color = pal[2]
 	var x0 := floori(c.x - rad - 1)
 	var y0 := floori(c.y - rad - 1)
 	for y in range(y0, ceili(c.y + rad) + 2):

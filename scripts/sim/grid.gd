@@ -3,12 +3,13 @@ extends RefCounted
 ## Grade de tiles: colisão círculo × grade, linha de visão e dano em muros.
 ## Sem dependência de nós/render: roda em testes headless.
 
-enum { GROUND, ROCK, ACID, WALL, GATE }
+enum { GROUND, ROCK, ACID, WALL, GATE, WEB }
 
 const MODE_HUMAN := 0
 const MODE_BUG := 1
-const MODE_SHOT := 2
-const MODE_SPIT := 3 # cuspe: rocha, muros e portões bloqueiam
+const MODE_SHOT := 2 # visão dos humanos: rocha e teia bloqueiam
+const MODE_SPIT := 3 # cuspe: rocha, muros e portões bloqueiam (a teia não)
+const MODE_TANK := 4 # caminho do tanque (path_next): só casas com 2 de largura; teias contam como passagem
 
 var cols: int
 var rows: int
@@ -19,6 +20,8 @@ var deco := PackedByteArray() # código ASCII do caractere do mapa (variações 
 var hp := PackedFloat32Array()
 var max_hp := PackedFloat32Array()
 var version := 0 # incrementa quando um tile muda
+var wide := PackedByteArray() # 1 = o tanque cabe (casa dentro de um bloco 2×2 livre); refeito quando a grade muda
+var _wide_version := -1
 
 
 func _init(c: int = Bal.COLS, r: int = Bal.ROWS, t: int = Bal.TILE) -> void:
@@ -72,11 +75,13 @@ static func blocks_move(k: int, mode: int) -> bool:
 		return false
 	if k == GATE:
 		return mode == MODE_BUG
+	if k == WEB:
+		return mode != MODE_BUG # aranhas atravessam a própria teia
 	return true
 
 
 static func blocks_shot(k: int) -> bool:
-	return k == ROCK
+	return k == ROCK or k == WEB
 
 
 func is_walkable_cell(cx: int, cy: int, mode: int = MODE_HUMAN) -> bool:
@@ -85,21 +90,57 @@ func is_walkable_cell(cx: int, cy: int, mode: int = MODE_HUMAN) -> bool:
 	return not blocks_move(kind[cy * cols + cx], mode)
 
 
-## Aplica dano a muro/portão. Retorna true se o tile foi destruído.
+## Aplica dano a muro/portão/teia. Retorna true se o tile foi destruído.
 func damage_tile(cx: int, cy: int, amount: float) -> bool:
 	if not in_bounds(cx, cy):
 		return false
 	var i := idx(cx, cy)
 	var k := kind[i]
-	if k != WALL and k != GATE:
+	if k != WALL and k != GATE and k != WEB:
 		return false
 	hp[i] -= amount
 	version += 1
 	if hp[i] <= 0.0:
 		kind[i] = GROUND
-		deco[i] = 120 # 'x' escombros
+		if k != WEB: # a teia some sem deixar escombros (o chão embaixo continua o mesmo)
+			deco[i] = 120 # 'x' escombros
 		return true
 	return false
+
+
+## Casas onde o tanque cabe: livres para humanos (ou teia, que ele empurra) e dentro de algum bloco 2×2 livre.
+func _refresh_wide() -> void:
+	if _wide_version == version and wide.size() == n:
+		return
+	_wide_version = version
+	wide.resize(n)
+	var free := PackedByteArray()
+	free.resize(n)
+	for i in n:
+		var k := kind[i]
+		free[i] = 1 if (k == GROUND or k == GATE or k == WEB) else 0
+	for cy in rows:
+		for cx in cols:
+			var i := cy * cols + cx
+			var ok := 0
+			if free[i] == 1:
+				for oy in [-1, 0]:
+					for ox in [-1, 0]:
+						var x0: int = cx + ox
+						var y0: int = cy + oy
+						if x0 < 0 or y0 < 0 or x0 + 1 >= cols or y0 + 1 >= rows:
+							continue
+						var j := y0 * cols + x0
+						if free[j] == 1 and free[j + 1] == 1 and free[j + cols] == 1 and free[j + cols + 1] == 1:
+							ok = 1
+			wide[i] = ok
+
+
+## Passagem para a busca de caminho (`mode` como em blocks_move, ou MODE_TANK).
+func _blocked(i: int, mode: int) -> bool:
+	if mode == MODE_TANK:
+		return wide[i] == 0
+	return blocks_move(kind[i], mode)
 
 
 ## Move um círculo com colisão por eixo (desliza nas paredes).
@@ -155,7 +196,7 @@ func line_clear(a: Vector2, b: Vector2, mode: int = MODE_SHOT) -> bool:
 	for i in range(1, steps):
 		var k := kind_at(a + d * (float(i) / steps))
 		if mode == MODE_SHOT:
-			if k == ROCK:
+			if k == ROCK or k == WEB:
 				return false
 		elif mode == MODE_SPIT:
 			if k == ROCK or k == WALL or k == GATE:
@@ -196,6 +237,8 @@ func path_next(a: Vector2, b: Vector2, mode: int, max_nodes: int = 600) -> Vecto
 	var ib := cb.y * cols + cb.x
 	if ia == ib:
 		return b
+	if mode == MODE_TANK:
+		_refresh_wide()
 	var head := 0
 	var tail := 0
 	_queue[tail] = ib
@@ -219,9 +262,9 @@ func path_next(a: Vector2, b: Vector2, mode: int, max_nodes: int = 600) -> Vecto
 			var ni := ny * cols + nx
 			if _stamp[ni] == _stamp_id:
 				continue
-			if ni != ia and blocks_move(kind[ni], mode):
+			if ni != ia and _blocked(ni, mode):
 				continue
-			if k >= 4 and (blocks_move(kind[cy * cols + nx], mode) or blocks_move(kind[ny * cols + cx], mode)):
+			if k >= 4 and (_blocked(cy * cols + nx, mode) or _blocked(ny * cols + cx, mode)):
 				continue
 			_stamp[ni] = _stamp_id
 			_depth[ni] = _depth[i] + 1
@@ -240,7 +283,7 @@ func path_next(a: Vector2, b: Vector2, mode: int, max_nodes: int = 600) -> Vecto
 		var ni2 := ny2 * cols + nx2
 		if _stamp[ni2] != _stamp_id or _depth[ni2] >= bd:
 			continue
-		if k >= 4 and (blocks_move(kind[ca.y * cols + nx2], mode) or blocks_move(kind[ny2 * cols + ca.x], mode)):
+		if k >= 4 and (_blocked(ca.y * cols + nx2, mode) or _blocked(ny2 * cols + ca.x, mode)):
 			continue
 		bd = _depth[ni2]
 		best = ni2

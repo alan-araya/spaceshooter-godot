@@ -124,7 +124,7 @@ func _draw_units() -> void:
 	for rb in world.robots:
 		_flat(rb, d * 12.0)
 	for b in world.bugs:
-		_flat(b, d * (14.0 if b.kind == "mother" else 6.0))
+		_flat(b, d * (14.0 if b.kind == "mother" else (9.0 if b.kind == "sentinel" else 6.0)))
 	units.draw_set_transform_matrix(Transform2D.IDENTITY)
 	var gen = world.generator
 	if gen != null and not gen.dead and not world.convoy_path.is_empty():

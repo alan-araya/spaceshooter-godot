@@ -113,10 +113,54 @@ const PICKUPS := {
 
 const VEHICLES := {
 	buggy_speed = 300.0, buggy_radius = 18.0, dropship_speed = 420.0,
-	robot_hp = 90.0, robot_speed = 76.0, robot_radius = 18.0,
+	robot_hp = 90.0, robot_speed = 84.0, robot_radius = 18.0,
+}
+
+## Tanque (o "blindado" da barra de apoio e do item 3) com dono e ordem, como um soldado.
+## Seguir: anda atrás do comandante; Defender: segura onde recebeu a ordem; Atacar: caça pelo mapa; Normal: patrulha
+## curta. Não cabe em vão de 1 casa (raio 18 px): o caminho dele só passa por trechos de 2 casas de largura.
+const TANK := {
+	follow_dist = 64.0, # distância que mantém do comandante em Seguir
+	leash = 260.0, # em Normal/Defender, persegue alvos só até esta distância da âncora
+	wait_blocked = 1.5, # s sem avançar (ou sem caminho) até desistir, avisar e segurar a posição
+	patrol_radius = 48.0,
+	ram_dps = 4.0, # dano por segundo numa teia que o tanque empurra
 }
 
 const STRUCTURES := { wall_hp = 40.0, gate_hp = 32.0, generator_hp = 160.0, switch_time = 2.0 }
+
+## Teia de aranha (tile 'w'): bloqueia humanos e o tanque, insetos passam, o cuspe passa. As balas param nela e a
+## ferem; o lança-chamas queima (dano × flame_k); granadas e plasma ferem em área. Tapa a visão dos soldados.
+const WEB := {
+	hp = 20.0,
+	flame_k = 3.0,
+	blast_k = 1.0, # granada e plasma: × o dano da explosão
+	regrow_clear = 96.0, # com settings.webs_regrow: só volta sem humano a esta distância (3 casas)
+}
+
+## Sentinela (tile 'D'): aranha grande que dorme até alguém chegar perto, e então vira uma metralhadora de gosma.
+## Não anda e nunca volta a dormir. Dormindo leva dano dobrado e não é alvo automático (só em Atacar).
+const SENTINEL := {
+	hp = 14.0, radius = 14.0,
+	wake_radius = 128.0, # acorda quando um humano à vista chega a esta distância (4 casas)
+	wake_chain = 104.0, # quem acorda acorda as vizinhas a esta distância (cadeia: pares de nicho, não o templo inteiro)
+	wake_blast = 96.0, # explosão a esta distância acorda
+	chain_delay = 0.35, # s entre uma sentinela e a vizinha na cadeia
+	sleep_damage = 2.0, # dano × isto enquanto dorme (pega de surpresa)
+	burst = 3, burst_gap = 0.2, burst_cd = 2.2, # rajada de 3 cusparadas a cada 2,2 s
+	reach = 260.0, spit_speed = 250.0, spit_damage = 1.0, spread = 0.1,
+}
+
+## Sacos de areia (settings.sandbags): o comandante monta uma linha de 3 casas de muro fraco à frente.
+const SANDBAG := {
+	hp = 24.0, line = 3, build_time = 1.2,
+	start_kits = 2, max_kits = 3, recharge = 30.0, # um kit volta a cada 30 s
+	max_tiles = 9, # por comandante: montar além disso desfaz o conjunto mais antigo
+	no_bug_radius = 48.0, # não monta com inseto a menos de 1,5 casa da linha
+}
+
+## Extração com espera (settings.extraction_wait): zona em volta de 'E' onde o portador espera a nave.
+const EXTRACTION := { zone = 96.0 }
 
 ## Comboio (objetivo "escort"): o gerador anda pela estrada ':' de 'G' até 'E'.
 const CONVOY := {
@@ -132,7 +176,7 @@ const CONVOY := {
 }
 
 const MERIT := {
-	bug = 1, larva = 1, mother = 12, nest = 30, heart = 120, flower = 5,
+	bug = 1, larva = 1, mother = 12, nest = 30, heart = 120, flower = 5, sentinel = 6,
 	objective = 100, per_surviving_troop = 10, continue_cost = 150, switch = 25,
 }
 

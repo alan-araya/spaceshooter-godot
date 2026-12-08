@@ -27,10 +27,11 @@ func _ready() -> void:
 		_cur.append(CmdInput.new())
 		_applied.append(null)
 	_kb(KB_WASD, { up = [KEY_W], down = [KEY_S], left = [KEY_A], right = [KEY_D],
-		fire = [KEY_SPACE, KEY_J], order = [KEY_Q, KEY_K], grenade = [KEY_E, KEY_L], strafe = [KEY_SHIFT],
+		fire = [KEY_SPACE, KEY_J], order = [KEY_Q, KEY_K], grenade = [KEY_E, KEY_L], strafe = [KEY_SHIFT], build = [KEY_R, KEY_I],
 		support_1 = [KEY_1], support_2 = [KEY_2], support_3 = [KEY_3], support_4 = [KEY_4] })
 	_kb(KB_ARROWS, { up = [KEY_UP], down = [KEY_DOWN], left = [KEY_LEFT], right = [KEY_RIGHT],
 		fire = [KEY_KP_0, KEY_SLASH], order = [KEY_KP_1, KEY_PERIOD], grenade = [KEY_KP_2, KEY_COMMA], strafe = [KEY_KP_3, KEY_CTRL],
+		build = [KEY_KP_8, KEY_SEMICOLON],
 		support_1 = [KEY_KP_4], support_2 = [KEY_KP_5], support_3 = [KEY_KP_6], support_4 = [KEY_KP_7] })
 	for i in 4:
 		_add("order_%d" % (i + 1), [_key(KEY_F1 + i)]) # ordem direta (1–4 chamam a barra de apoio)
@@ -112,8 +113,10 @@ func _pad(s: int, device: int) -> void:
 	for k in 4:
 		_add("s%d_support_%d" % [s, k + 1], [_joy_btn([JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT][k], device)])
 	_add("s%d_fire" % s, [_joy_btn(JOY_BUTTON_A, device), _joy_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0, device)], 0.5)
-	# LB troca a ordem (atacar/seguir…), RB joga granada, LT trava a mira; X/Y e B continuam como atalho
-	_add("s%d_order" % s, [_joy_btn(JOY_BUTTON_LEFT_SHOULDER, device), _joy_btn(JOY_BUTTON_X, device), _joy_btn(JOY_BUTTON_Y, device)])
+	# LB troca a ordem (atacar/seguir…), RB joga granada, LT trava a mira; X e B continuam como atalho.
+	# Y monta sacos de areia (nas missões que os liberam)
+	_add("s%d_order" % s, [_joy_btn(JOY_BUTTON_LEFT_SHOULDER, device), _joy_btn(JOY_BUTTON_X, device)])
+	_add("s%d_build" % s, [_joy_btn(JOY_BUTTON_Y, device)])
 	_add("s%d_grenade" % s, [_joy_btn(JOY_BUTTON_RIGHT_SHOULDER, device), _joy_btn(JOY_BUTTON_B, device)])
 	_add("s%d_strafe" % s, [_joy_axis(JOY_AXIS_TRIGGER_LEFT, 1.0, device)], 0.5)
 
@@ -204,6 +207,8 @@ func sample(slot: int, players: int) -> CmdInput:
 			cmd.order_n = (cmd.order_n + 1) & 255
 		if Input.is_action_just_pressed("s%d_grenade" % s):
 			cmd.grenade_n = (cmd.grenade_n + 1) & 255
+		if InputMap.has_action("s%d_build" % s) and Input.is_action_just_pressed("s%d_build" % s):
+			cmd.build_n = (cmd.build_n + 1) & 255
 		var n_sup: int = Bal.SUPPORT.order.size()
 		for k in n_sup:
 			if InputMap.has_action("s%d_support_%d" % [s, k + 1]) and Input.is_action_just_pressed("s%d_support_%d" % [s, k + 1]):

@@ -1,6 +1,6 @@
 class_name Bug
 extends Unit
-## Aracnídeo: comum ("bug"), filhote ("larva") ou matriarca ("mother").
+## Aracnídeo: comum ("bug"), filhote ("larva"), matriarca ("mother") ou sentinela ("sentinel", tile 'D').
 ## IA dos comuns:
 ## - BANDO: os que nascem do ninho se juntam em volta dele e partem juntos (ondas visíveis);
 ## - CERCO: cada inseto tem um lado preferido e se abre pelo flanco quando ainda está longe;
@@ -15,6 +15,9 @@ extends Unit
 ## - INVESTIDA com empurrão quando alguém chega perto demais;
 ## - RECUO para o ninho com pouca vida; pare mais rápido quando ameaçada;
 ## - ao perder 1/3 e 2/3 da vida, solta uma ninhada de filhotes (World.damage_enemy).
+## SENTINELA (Bal.SENTINEL): não anda. Dorme até um humano à vista chegar perto, levar dano, uma explosão cair
+## perto, uma vizinha acordar (cadeia) ou soar o alarme; acordada, é uma metralhadora de gosma (rajadas de cuspe
+## que muros barram e teias não). Nunca volta a dormir.
 
 enum State { HUNT, GATHER }
 
@@ -44,6 +47,12 @@ var charge_cd := 0.0
 var charge_dir := Vector2.ZERO
 var brood_stage := 0 # ninhadas de emergência já soltas (World.damage_enemy)
 var threatened := false
+# sentinela
+var awake := false
+var wake_t := 0.0 # > 0: vai acordar (cadeia/alarme)
+var burst_left := 0
+var burst_t := 0.0
+var aim_at = null
 
 var _los_t := 0.0 # cache da linha de visão até o humano mais próximo (custo alto)
 var _los_target = null
@@ -70,11 +79,13 @@ func setup(w: World, type: String, x: Vector2, emerge_time: float) -> void:
 		base = Bal.MOTHER
 	elif type == "larva":
 		base = Bal.LARVA
+	elif type == "sentinel":
+		base = Bal.SENTINEL
 	r = base.radius
 	max_hp = ceilf(base.hp * d.bug_hp)
 	hp = max_hp
-	speed = base.speed * d.bug_speed * w.rng.randf_range(0.9, 1.1)
-	damage = base.damage
+	speed = float(base.get("speed", 0.0)) * d.bug_speed * w.rng.randf_range(0.9, 1.1)
+	damage = float(base.get("damage", Bal.BUG.damage))
 	face = w.rng.randf_range(-PI, PI)
 	walk_t = w.rng.randf() * 4.0
 	emerge = emerge_time
@@ -125,6 +136,9 @@ func tick(dt: float) -> void:
 	if emerge > 0.0:
 		emerge -= dt
 		return
+	if kind == "sentinel":
+		_tick_sentinel(dt)
+		return
 	_perceive()
 	var dir: Vector2
 	if kind == "mother":
@@ -145,6 +159,99 @@ func tick(dt: float) -> void:
 	if kind == "mother":
 		_tick_birth(dt)
 		_try_mortar(dt)
+
+
+## Sentinela: dorme, acorda e cospe em rajadas.
+func _tick_sentinel(dt: float) -> void:
+	var S: Dictionary = Bal.SENTINEL
+	if not awake:
+		if wake_t > 0.0:
+			wake_t -= dt
+			if wake_t <= 0.0:
+				_wake_now()
+		elif (world.frame + uid) % 6 == 0:
+			var h = world.human_hash.nearest(position, S.wake_radius)
+			if h != null and world.grid.line_clear(position, h.position, Grid.MODE_SPIT):
+				wake(0.0)
+		return
+	_try_bite()
+	if burst_left > 0:
+		burst_t -= dt
+		if burst_t <= 0.0:
+			burst_t = S.burst_gap
+			burst_left -= 1
+			var t = aim_at if Unit.ok(aim_at) else _sentinel_target()
+			if t != null:
+				_sentinel_spit(t)
+		return
+	spit_cd -= dt
+	if spit_cd > 0.0:
+		var tt = aim_at if Unit.ok(aim_at) else null
+		if tt != null:
+			face = lerp_angle(face, (tt.position - position).angle(), minf(1.0, dt * 4.0))
+		return
+	var t2 = _sentinel_target()
+	if t2 == null:
+		spit_cd = 0.3
+		return
+	aim_at = t2
+	burst_left = int(S.burst)
+	burst_t = 0.0
+	spit_cd = float(S.burst_cd) / world.diff.aggro
+
+
+## Humano mais próximo no alcance com o caminho do cuspe livre (muros barram; teias não).
+func _sentinel_target():
+	var reach: float = Bal.SENTINEL.reach
+	var near: Array = world.tmp_a
+	world.human_hash.query(position, reach, near)
+	var best = null
+	var bd := INF
+	for h in near:
+		if h.dead:
+			continue
+		var d: float = position.distance_to(h.position)
+		if d < bd and d <= reach and world.grid.line_clear(position, h.position, Grid.MODE_SPIT):
+			bd = d
+			best = h
+	return best
+
+
+func _sentinel_spit(t) -> void:
+	var S: Dictionary = Bal.SENTINEL
+	var d: float = position.distance_to(t.position)
+	var tp: Vector2 = t.position
+	if t.moving:
+		tp += Vector2(cos(t.face), sin(t.face)) * 70.0 * d / float(S.spit_speed)
+	var a := (tp - position).angle() + world.rng.randf_range(-S.spread, S.spread)
+	face = a
+	attacking = 0.2
+	world.projectiles.spit(position + Vector2(cos(a), sin(a)) * 16.0, a, float(S.spit_speed), float(S.reach) + 40.0, float(S.spit_damage))
+	world.sfx("spit", position.x)
+
+
+## Acorda (já ou depois de `delay` s). Quem acorda chama as vizinhas, em cadeia.
+func wake(delay: float) -> void:
+	if awake or dead:
+		return
+	if delay <= 0.0:
+		_wake_now()
+	elif wake_t <= 0.0 or delay < wake_t:
+		wake_t = delay
+
+
+func _wake_now() -> void:
+	if awake:
+		return
+	awake = true
+	wake_t = 0.0
+	spit_cd = world.rng.randf_range(0.2, 0.6)
+	world.fx.goo(position, 6)
+	world.sfx("scream", position.x)
+	if world.time - world.sentinel_toast_at > 6.0:
+		world.sentinel_toast_at = world.time
+		world.toast("TOAST_SENTINEL_AWAKE", Color("9dff5a"))
+	world.wake_sentinels(position, float(Bal.SENTINEL.wake_chain), float(Bal.SENTINEL.chain_delay))
 
 
 ## Percepção escalonada: humano mais próximo, frenesi e esquiva (a cada 3 quadros).
@@ -490,6 +597,14 @@ func _tick_birth(dt: float) -> void:
 
 func sync_visual() -> void:
 	visual.rotation = face
+	if kind == "sentinel":
+		visual.frame = 1 if awake else 0
+		var sb := 1.0 + (0.0 if awake else 0.03 * (0.5 + 0.5 * sin(world.time * PI + wob))) # dormindo: respira
+		if attacking > 0.0:
+			sb = 1.06
+		visual.scale = Vector2(sb, sb)
+		apply_flash()
+		return
 	var frames := 2 if kind != "bug" else 4
 	var f := int(walk_t) % frames if moving else 0
 	if kind == "bug" and attacking > 0.0:

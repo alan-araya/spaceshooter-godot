@@ -50,6 +50,8 @@ func add_decal(kind: String, p: Vector2, size: float) -> void:
 			col = Color(0.45, 0.38, 0.3, 0.8)
 		"petals":
 			col = Color(0.85, 0.35, 0.7, 0.6)
+		"web":
+			col = Color(0.92, 0.92, 0.86, 0.32)
 	world.record("decal", [kind, p, size])
 	if not world.present:
 		return
@@ -111,6 +113,8 @@ func _draw_marks() -> void:
 	if world.extraction != Vector2.INF:
 		draw_circle(world.extraction, 32.0, Color(0.3, 0.9, 1.0, 0.12))
 		draw_arc(world.extraction, 32.0, 0.0, TAU, 40, Color(0.3, 0.9, 1.0, 0.6), 2.0)
+		if float(world.settings.get("extraction_wait", 0.0)) > 0.0: # zona onde o portador espera a nave
+			draw_arc(world.extraction, Bal.EXTRACTION.zone, 0.0, TAU, 64, Color(0.3, 0.9, 1.0, 0.35), 1.5)
 
 
 static func draw_decal(ci: CanvasItem, d: Dictionary, rnd: RandomNumberGenerator) -> void:
@@ -134,6 +138,12 @@ static func draw_decal(ci: CanvasItem, d: Dictionary, rnd: RandomNumberGenerator
 			for i in 7:
 				var q := p + Vector2(rnd.randf_range(-s, s), rnd.randf_range(-s, s))
 				ci.draw_rect(Rect2(q, Vector2(4, 3)), c)
+		"web": # fios de teia caídos no chão
+			for i in 6:
+				var a := rnd.randf_range(0.0, TAU)
+				var q0 := p + Vector2(cos(a), sin(a)) * rnd.randf_range(0.0, s * 0.4)
+				var q1 := p + Vector2(cos(a + 0.4), sin(a + 0.4)) * rnd.randf_range(s * 0.7, s * 1.4)
+				ci.draw_line(q0, q1, c, 1.0)
 		_:
 			ci.draw_circle(p, s, c)
 			for i in 4:
@@ -258,7 +268,34 @@ func _draw_overlay() -> void:
 			_bar(b.position + Vector2(0, -b.r - 10), 40.0, b.hp / b.max_hp, Color("ff7ae0"))
 	for rb in world.robots:
 		if not rb.dead:
-			_bar(rb.position + Vector2(0, -30), 34.0, rb.hp / rb.max_hp, Color("9fe8ff"))
+			var rc: Color = Bal.PLAYER_COLORS[rb.pid % Bal.PLAYER_COLORS.size()]
+			_bar(rb.position + Vector2(0, -30), 34.0, rb.hp / rb.max_hp, rc)
+			draw_set_transform(rb.position + Vector2(0, 4), 0.0, Vector2(1.0, 0.5))
+			draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 28, Color(rc, 0.55), 2.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if rb.held: # Seguir sem caminho: segurando a posição
+				var hy: Vector2 = rb.position + Vector2(-4, -38)
+				draw_string_outline(font, hy, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 3, Color(0, 0, 0, 0.8))
+				draw_string(font, hy, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ff9f43"))
+	# sentinelas: "z" nas que dormem, barra nas acordadas feridas
+	for sn in world.bugs:
+		if sn.kind != "sentinel" or sn.dead:
+			continue
+		if not sn.awake:
+			var zp: Vector2 = sn.position + Vector2(8, -18 - fmod(world.time * 6.0 + sn.wob, 8.0))
+			draw_string(font, zp, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 1.0, 0.7, 0.75))
+		elif sn.hp < sn.max_hp:
+			_bar(sn.position + Vector2(0, -24), 26.0, sn.hp / sn.max_hp, Color("9dff5a"))
+	# sacos de areia sendo montados: a linha planejada e o progresso
+	for c in world.commanders:
+		if c.dead or c.build_t <= 0.0:
+			continue
+		var bc: Color = Bal.PLAYER_COLORS[c.pid]
+		for cell in world.sandbag_plan(c):
+			var cc := world.grid.center(cell.x, cell.y)
+			draw_rect(Rect2(cc - Vector2(14, 14), Vector2(28, 28)), Color(bc, 0.7), false, 2.0)
+		var k_b: float = 1.0 - c.build_t / float(Bal.SANDBAG.build_time)
+		draw_arc(c.position + Vector2(0, -28), 9.0, -PI / 2.0, -PI / 2.0 + TAU * k_b, 20, bc, 3.0)
 	var g = world.generator
 	if g != null and not g.dead:
 		_bar(g.position + Vector2(0, -48), 60.0, g.hp / g.max_hp, Color("7dff6b"))
@@ -268,8 +305,19 @@ func _draw_overlay() -> void:
 			var k: float = clampf(1.0 - a.t / Bal.AMBUSH.warn_time, 0.0, 1.0)
 			var col_a := Color(1.0, 0.25, 0.2, 0.9) if a.get("edge", false) else Color(1.0, 0.5, 0.2, 0.8)
 			draw_arc(a.p, 10.0 + k * 22.0, 0.0, TAU, 24, col_a, 2.0)
-	# cristal
-	if world.crystal != null:
+	# zona de extração com a nave chamada: relógio em volta
+	if world.extract_left >= 0.0 and not world.extract_done:
+		var wait: float = maxf(float(world.settings.get("extraction_wait", 1.0)), 0.01)
+		var kx: float = 1.0 - world.extract_left / wait
+		draw_arc(world.extraction, Bal.EXTRACTION.zone, -PI / 2.0, -PI / 2.0 + TAU * kx, 64, Color("9fe8ff"), 3.0)
+		var txt_x := "%d" % ceili(world.extract_left)
+		draw_string_outline(font, world.extraction + Vector2(-8, -40), txt_x, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 3, Color(0, 0, 0, 0.8))
+		draw_string(font, world.extraction + Vector2(-8, -40), txt_x, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("9fe8ff"))
+	# cristal (no altar, o sprite do altar já o mostra: só um anel pulsando para achar)
+	if world.altar != null and world.altar.altar_full():
+		var ap: Vector2 = world.altar.position
+		draw_arc(ap + Vector2(0, 2), 22.0 + sin(world.time * 4.0) * 3.0, 0.0, TAU, 28, Color(0.62, 0.91, 1.0, 0.6), 2.0)
+	elif world.crystal != null:
 		var cp: Vector2 = world.crystal.p
 		var bob := sin(world.time * 4.0) * 3.0
 		var tip := cp + Vector2(0, -26 + bob)

@@ -114,13 +114,18 @@ func _tick_buggy(dt: float) -> void:
 		if b.dead:
 			continue
 		if position.distance_to(b.position) < r + b.r:
-			if b.kind == "mother":
+			if b.kind == "mother" or b.kind == "sentinel":
 				if hit_cd <= 0.0:
 					hit_cd = 0.3
 					world.damage_enemy(b, 8.0)
 			else:
 				world.kill_enemy(b)
 				world.sfx("splat", b.position.x)
+	# rasga as teias do caminho (o buggy passa por cima)
+	var wc := world.grid.cell_of(position)
+	var wi := world.grid.idx(wc.x, wc.y)
+	if world.grid.kind[wi] == Grid.WEB:
+		world.damage_web(wi, 999.0)
 	if world.rng.randf() < dt * 12.0:
 		world.fx.dust(position - Vector2(cos(face), sin(face)) * 20.0, 1)
 

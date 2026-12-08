@@ -11,7 +11,7 @@ signal shock_requested(pos: Vector2, power: float)
 
 const TILE_KIND := {
 	".": Grid.GROUND, ",": Grid.GROUND, ":": Grid.GROUND, "_": Grid.GROUND, "f": Grid.GROUND, "x": Grid.GROUND,
-	"#": Grid.ROCK, "^": Grid.ROCK, "~": Grid.ACID, "=": Grid.WALL, "+": Grid.GATE,
+	"#": Grid.ROCK, "^": Grid.ROCK, "~": Grid.ACID, "=": Grid.WALL, "+": Grid.GATE, "w": Grid.WEB,
 }
 const PICKUP_INFO := {
 	reinforce = { label = "PICK_REINFORCE", color = Color("ffd166") },
@@ -63,6 +63,17 @@ var convoy_state := "" # moving | no_escort | blocked | wall | arrived
 var convoy_toast_at := -99.0
 var convoy_moved := 0.0
 var crystal = null # Dictionary: p, carried, carrier
+var crystal_taken_at := -1.0 # quando o cristal foi pego pela 1ª vez (alarme e settings.hordes.after_crystal)
+var altar: Prop = null # 'K': cristal solto num altar (retrieve sem coração)
+var extract_left := -1.0 # settings.extraction_wait: segundos até a nave chegar (-1 = ainda não chamada)
+var extract_done := false
+var _ship_sent := false
+var waves_calm := false # settings.hordes.waves: entre duas ondas
+var sentinel_toast_at := -99.0
+var webs := {} # índice da célula -> Prop (teia 'w')
+var web_broken := {} # índice -> quando caiu (settings.webs_regrow)
+var sandbag_cells := {} # índice -> pid (muros montados pelos comandantes, settings.sandbags)
+var sandbag_sets: Array = [[], [], [], []] # por comandante: conjuntos montados (do mais antigo ao mais novo)
 var extraction := Vector2.INF
 var lz := Vector2.ZERO
 var nest_cells: Array = []
@@ -121,6 +132,7 @@ const CHUNK := 128 # o chão é cortado em blocos: o motor aceita 16 luzes por i
 var ground: Node2D
 var acid_glow: Node2D
 var decal_layer: WorldLayer
+var web_layer: Node2D
 var shadow_layer: WorldLayer
 var shadows: Shadows
 var rocks: Node2D
@@ -207,6 +219,9 @@ func _make_layers() -> void:
 	decal_layer.world = self
 	decal_layer.mode = WorldLayer.Mode.DECALS
 	add_child(decal_layer)
+	web_layer = Node2D.new() # teias: rentes ao chão, embaixo das sombras e das unidades
+	web_layer.name = "Webs"
+	add_child(web_layer)
 	shadow_layer = WorldLayer.new()
 	shadow_layer.name = "Shadows"
 	shadow_layer.world = self
@@ -263,7 +278,7 @@ func _build_ground(seed_v: int) -> void:
 			base.adjust_bcs(1.0, 1.0, sat)
 			top.adjust_bcs(1.0, 1.0, sat)
 		var base_relief := GroundBuilder.normal_map(base, 3.6, [])
-		if mission.theme != "hive":
+		if mission.theme != "hive" and mission.theme != "cave":
 			GroundBuilder.add_dunes(base_relief, grid, seed_v)
 		base_n = ImageTexture.create_from_image(base_relief)
 		top_n = ImageTexture.create_from_image(GroundBuilder.normal_map(top, 3.0, gb.faces))
@@ -310,7 +325,11 @@ func _load_map(players: int) -> void:
 			if TILE_KIND.has(ch):
 				grid.kind[i] = TILE_KIND[ch]
 				grid.deco[i] = ch.unicode_at(0)
-				if ch == "=":
+				if ch == "w": # a teia fica por cima do chão da vizinhança
+					grid.deco[i] = _floor_from_neighbors(map, x, y, floor_ch).unicode_at(0)
+					grid.hp[i] = Bal.WEB.hp
+					grid.max_hp[i] = Bal.WEB.hp
+				elif ch == "=":
 					grid.hp[i] = Bal.STRUCTURES.wall_hp
 					grid.max_hp[i] = Bal.STRUCTURES.wall_hp
 				elif ch == "+":
@@ -338,6 +357,13 @@ func _load_map(players: int) -> void:
 					initial_soldiers += 1
 				"b":
 					spawn_bug("bug", p, 0.0)
+				"D":
+					spawn_bug("sentinel", p, 0.0)
+				"K":
+					altar = Prop.new()
+					altar.setup_altar(self, p)
+					entities.add_child(altar)
+					crystal = { p = p, carried = false, carrier = null }
 				"M":
 					spawn_bug("mother", p, 0.0)
 				"N":
@@ -376,6 +402,13 @@ func _load_map(players: int) -> void:
 					wl.setup_wall(self, p, grid.idx(x, y), ch2 == "+")
 					walls[grid.idx(x, y)] = wl
 					entities.add_child(wl)
+				"w":
+					_add_web(grid.idx(x, y))
+	var tank_at := Vector2.INF
+	for y in grid.rows:
+		var c_r: int = String(map[y]).find("R")
+		if c_r >= 0:
+			tank_at = grid.center(c_r, y)
 	for pid in players:
 		var c := Commander.new()
 		c.setup(self, pid)
@@ -384,6 +417,12 @@ func _load_map(players: int) -> void:
 		commanders.append(c)
 		entities.add_child(c)
 		ff_cmd.append(FlowField.new(grid, Grid.MODE_HUMAN))
+	# 'R': o tanque já começa em campo, em Seguir (com mais jogadores, um por comandante em volta do 'R')
+	if tank_at != Vector2.INF:
+		for pid in players:
+			var off := Vector2.ZERO if players == 1 else Vector2(cos(TAU * pid / players), sin(TAU * pid / players)) * 40.0
+			var tc := grid.nearest_walkable(grid.cell_of(tank_at + off), Grid.MODE_HUMAN)
+			spawn_robot(grid.center(tc.x, tc.y), pid, "seguir")
 	# soldiers já criados antes dos comandantes: reindexar a formação
 	_reslot()
 
@@ -437,9 +476,9 @@ func drop_soldier(p: Vector2, pid: int, drop: float) -> Soldier:
 	return spawn_soldier(q, pid, drop)
 
 
-func spawn_robot(p: Vector2) -> Robot:
+func spawn_robot(p: Vector2, pid: int = 0, order: String = "seguir") -> Robot:
 	var r := Robot.new()
-	r.setup(self, p)
+	r.setup(self, p, pid, order)
 	r.uid = _uid()
 	robots.append(r)
 	entities.add_child(r)
@@ -472,6 +511,14 @@ func _add_flower(p: Vector2, bloom: float) -> void:
 	f.uid = _uid()
 	flowers.append(f)
 	entities.add_child(f)
+
+
+## Teia 'w' na célula `i` (a grade já tem kind WEB e a vida).
+func _add_web(i: int) -> void:
+	var wb := Prop.new()
+	wb.setup_web(self, grid.center_i(i), i)
+	webs[i] = wb
+	web_layer.add_child(wb)
 
 
 func _add_pickup(p: Vector2, which: String, lifetime: float) -> Prop:
@@ -568,6 +615,9 @@ func set_order(cmd: Commander, order: String) -> void:
 			s.order = order
 			s.anchor = s.position
 			s.wander = s.position
+	for rb in robots: # o tanque do jogador obedece no mesmo raio
+		if rb.pid == cmd.pid and not rb.dead and rb.position.distance_to(cmd.position) <= rad:
+			rb.set_order(order)
 	_reslot()
 	fx.order_ring(cmd.position, rad, Bal.PLAYER_COLORS[cmd.pid])
 	toast("TOAST_ORDER", Bal.PLAYER_COLORS[cmd.pid], {p = cmd.pid + 1, order = "@" + Bal.ORDER_LABELS[order]})
@@ -585,8 +635,12 @@ func pick_target(h, reach: float, with_nests: bool = true) -> Unit:
 		cmd = commanders[h.pid]
 		if cmd.dead:
 			cmd = null
+	# sentinelas dormindo só são alvo de quem está em Atacar (o jogador decide quando acordar cada grupo)
+	var wake_ok: bool = (h is Soldier or h is Robot) and h.order == "atacar"
 	for b in near:
 		if b.dead or b.emerge > 0.2:
+			continue
+		if b.kind == "sentinel" and not b.awake and not wake_ok:
 			continue
 		var d: float = h.position.distance_to(b.position)
 		if d > reach + b.r:
@@ -626,6 +680,9 @@ func pick_target(h, reach: float, with_nests: bool = true) -> Unit:
 func damage_enemy(e, dmg: float) -> void:
 	if e.dead:
 		return
+	if e.kind == "sentinel" and not e.awake:
+		dmg *= float(Bal.SENTINEL.sleep_damage) # pega de surpresa
+		e.wake(0.0)
 	e.hp -= dmg
 	e.flash = 0.08
 	if e.hp <= 0.0:
@@ -668,6 +725,14 @@ func kill_enemy(e) -> void:
 		else:
 			decal_layer.add_decal("goo", p, 4.0)
 		sfx("squish", p.x)
+	elif e.kind == "sentinel":
+		stats.kills += 1
+		merit += Bal.MERIT.sentinel
+		fx.goo(p, 16)
+		decal_layer.add_corpse("sentinel", 1, p, e.face)
+		decal_layer.add_decal("goo", p, 10.0)
+		sfx("burst", p.x)
+		shake(2.0)
 	elif e.kind == "mother":
 		stats.kills += 1
 		stats.mothers += 1
@@ -746,6 +811,8 @@ func kill_human(h) -> void:
 			crystal.carried = false
 			crystal.carrier = null
 			crystal.p = h.position
+		h.build_t = 0.0
+		h.build_cells = []
 		h.respawn_timer = Bal.TROOPS.commander_respawn
 		if troops > 0:
 			toast("TOAST_PLAYER_DOWN", Color("ff6b6b"), {p = h.pid + 1})
@@ -865,6 +932,8 @@ func explode(p: Vector2, radius: float, damage: float, scale_k: float) -> void:
 		if not n.dead and n.position.distance_to(p) < radius + n.r:
 			damage_enemy(n, damage * 0.8)
 	_blast_walls(p, radius, damage)
+	_blast_webs(p, radius, damage)
+	wake_sentinels(p, radius + float(Bal.SENTINEL.wake_blast), 0.0)
 	fx.explosion(p, scale_k)
 	decal_layer.add_decal("scorch", p, radius * 0.22)
 	shake(2.0 + scale_k * 3.0)
@@ -878,6 +947,7 @@ func splash(p: Vector2, radius: float, dmg: float) -> void:
 		if not b.dead and b.position.distance_to(p) < radius + b.r:
 			damage_enemy(b, dmg)
 	_blast_walls(p, radius, dmg * 2.0)
+	_blast_webs(p, radius, dmg * 2.0)
 	fx.plasma_pop(p)
 	sfx("zap", p.x)
 
@@ -919,12 +989,89 @@ func damage_wall(tile_idx: int, dmg: float) -> bool:
 			walls[tile_idx].queue_free()
 			walls.erase(tile_idx)
 			walls_version += 1
+		sandbag_cells.erase(tile_idx)
 		if time - wall_toast_at > 4.0:
 			wall_toast_at = time
 			toast("TOAST_GATE_BROKEN" if k == Grid.GATE else "TOAST_WALL_BROKEN", Color("ff6b6b"))
 	elif rng.randf() < 0.3:
 		sfx("scratch", c.x)
 	return broke
+
+
+## Dano numa teia (bala, chamas, explosão, tanque empurrando, buggy). true = caiu.
+func damage_web(tile_idx: int, dmg: float) -> bool:
+	if tile_idx < 0 or tile_idx >= grid.n or grid.kind[tile_idx] != Grid.WEB:
+		return false
+	var c := grid.center_i(tile_idx)
+	if webs.has(tile_idx):
+		webs[tile_idx].flash = 0.06
+	var broke := grid.damage_tile(tile_idx % grid.cols, tile_idx / grid.cols, dmg)
+	_record_wall(tile_idx, broke)
+	if broke:
+		fx.dust(c, 6)
+		decal_layer.add_decal("web", c, 9.0)
+		sfx("trample", c.x)
+		if webs.has(tile_idx):
+			webs[tile_idx].queue_free()
+			webs.erase(tile_idx)
+		web_broken[tile_idx] = time
+	return broke
+
+
+## Tiro humano entrou numa teia em `p`: a bala para e fere (chamas queimam mais).
+func shot_web(p: Vector2, dmg: float, flame: bool) -> void:
+	var c := grid.cell_of(p)
+	damage_web(grid.idx(c.x, c.y), dmg * (float(Bal.WEB.flame_k) if flame else 1.0))
+
+
+## Granadas e plasma ferem as teias do raio.
+func _blast_webs(p: Vector2, radius: float, damage: float) -> void:
+	if webs.is_empty():
+		return
+	var c := grid.cell_of(p)
+	var reach := ceili(radius / Bal.TILE) + 1
+	for y in range(c.y - reach, c.y + reach + 1):
+		for x in range(c.x - reach, c.x + reach + 1):
+			if x < 0 or y < 0 or x >= grid.cols or y >= grid.rows:
+				continue
+			var i := grid.idx(x, y)
+			if webs.has(i) and grid.center(x, y).distance_to(p) < radius + Bal.TILE * 0.5:
+				damage_web(i, damage * float(Bal.WEB.blast_k))
+
+
+## settings.webs_regrow: teia derrubada volta depois de N s, se nenhum humano estiver perto.
+func _update_webs() -> void:
+	var regrow: float = float(settings.get("webs_regrow", 0.0))
+	if regrow <= 0.0 or web_broken.is_empty() or frame % 30 != 0:
+		return
+	var humans := humans_alive()
+	for i in web_broken.keys():
+		if time - float(web_broken[i]) < regrow or grid.kind[i] != Grid.GROUND:
+			continue
+		var c := grid.center_i(i)
+		var close := false
+		for h in humans:
+			if h.position.distance_to(c) < float(Bal.WEB.regrow_clear) + h.r:
+				close = true
+				break
+		if close:
+			continue
+		web_broken.erase(i)
+		grid.kind[i] = Grid.WEB
+		grid.hp[i] = Bal.WEB.hp
+		grid.max_hp[i] = Bal.WEB.hp
+		grid.version += 1
+		_wall_sent.erase(i)
+		_add_web(i)
+		record("web", [i])
+		fx.goo(c, 4)
+
+
+## Acorda as sentinelas a até `radius` de `p` (explosão, alarme).
+func wake_sentinels(p: Vector2, radius: float, delay: float) -> void:
+	for b in bugs:
+		if b.kind == "sentinel" and not b.dead and not b.awake and b.position.distance_to(p) <= radius:
+			b.wake(delay)
 
 
 func trample_flower(f: Prop, h) -> void:
@@ -1241,12 +1388,13 @@ func continue_after_defeat(base_troops: int) -> void:
 	toast("TOAST_CONTINUE", Color("ffd23f"))
 
 
+## Tanque da barra de apoio ou do item: entra pela borda mais próxima já em Seguir com quem chamou.
 func call_robot(c: Commander) -> void:
 	var path := edge_path(c, 3.0)
 	var start := lz
 	if path.size() > 1:
 		start = path[1]
-	var r := spawn_robot(start)
+	var r := spawn_robot(start, c.pid, "seguir")
 	fx.dust(r.position, 10)
 
 
@@ -1324,6 +1472,8 @@ func update(dt: float) -> void:
 	_update_hordes(dt)
 	_update_hazards(dt)
 	_update_switches_and_crystal(dt)
+	_update_extraction(dt)
+	_update_webs()
 	if not convoy_path.is_empty() and outcome == "":
 		_update_convoy(dt)
 	if tutorial != null and outcome == "":
@@ -1381,7 +1531,7 @@ func _respawn_commander(c: Commander) -> void:
 	c.grenades = maxi(c.grenades, 1)
 	# cápsula de pouso: esmaga insetos colados
 	for b in bugs:
-		if not b.dead and b.kind != "mother" and b.position.distance_to(p) < Bal.TROOPS.pod_clear_radius:
+		if not b.dead and b.kind != "mother" and b.kind != "sentinel" and b.position.distance_to(p) < Bal.TROOPS.pod_clear_radius:
 			kill_enemy(b)
 	fx.explosion(p, 0.6)
 	decal_layer.add_decal("scorch", p, 18.0)
@@ -1432,8 +1582,9 @@ func _step_flows() -> void:
 
 
 func _needs_enemy_flow() -> bool:
-	if not robots.is_empty():
-		return true
+	for rb in robots:
+		if rb.order == "atacar":
+			return true
 	for s in soldiers:
 		if s.order == "atacar":
 			return true
@@ -1580,10 +1731,13 @@ func _is_defense() -> bool:
 	return t == "survive" or t == "hold" or t == "escort"
 
 
-## Hordas pelas bordas: ativas em missões de defesa; nas outras, enquanto houver ninhos.
+## Hordas pelas bordas: ativas em missões de defesa; nas outras, enquanto houver ninhos. Com
+## hordes.after_crystal, seguem depois que o cristal é pego até a extração.
 func _hordes_active() -> bool:
 	if not settings.has("hordes") or outcome != "":
 		return false
+	if crystal_taken_at >= 0.0 and settings.hordes.has("after_crystal"):
+		return true
 	return _is_defense() or not nests.is_empty()
 
 
@@ -1600,7 +1754,23 @@ func _update_hordes(dt: float) -> void:
 			toast("TOAST_HIVE_RAGE", Color("ff5a5a"))
 			sfx("alarm", Bal.WORLD_W * 0.5)
 		hz = hz.merged(hz.after_nests, true)
-	if time < hz.start:
+	if hz.has("after_crystal") and crystal_taken_at >= 0.0:
+		hz = hz.merged(hz.after_crystal, true)
+		if hz.has("waves"): # ondas com pausa: a calma é a hora de montar o perímetro
+			var on: float = float(hz.waves.on)
+			var cycle: float = on + float(hz.waves.off)
+			var calm: bool = fmod(time - crystal_taken_at, cycle) >= on
+			if calm != waves_calm:
+				waves_calm = calm
+				toast("TOAST_WAVE_CALM" if calm else "TOAST_WAVE", Color("7dff6b") if calm else Color("ff9f43"))
+				horde_toast_at = time
+				if not calm:
+					horde_timer = minf(horde_timer, 0.4)
+			if calm:
+				return
+		if time - crystal_taken_at < float(hz.start):
+			return
+	elif time < hz.start:
 		return
 	horde_timer -= dt
 	if horde_timer > 0.0:
@@ -1626,27 +1796,30 @@ func _update_hordes(dt: float) -> void:
 
 ## Ponto de chegada de horda numa das bordas permitidas ("n", "s", "e", "w"), longe dos humanos.
 func _edge_spawn_point(edges: String) -> Vector2:
-	var cands: Array = []
+	var all: Array = []
 	if edges.contains("n"):
 		for x in grid.cols:
-			cands.append(Vector2i(x, 0))
+			all.append(Vector2i(x, 0))
 	if edges.contains("s"):
 		for x in grid.cols:
-			cands.append(Vector2i(x, grid.rows - 1))
+			all.append(Vector2i(x, grid.rows - 1))
 	if edges.contains("w"):
 		for y in grid.rows:
-			cands.append(Vector2i(0, y))
+			all.append(Vector2i(0, y))
 	if edges.contains("e"):
 		for y in grid.rows:
-			cands.append(Vector2i(grid.cols - 1, y))
+			all.append(Vector2i(grid.cols - 1, y))
+	# só as casas de borda onde um inseto pisa (em mapas quase todo de rocha, as "tocas" são poucas casas)
+	var cands: Array = []
+	for c0 in all:
+		var i0 := grid.idx(c0.x, c0.y)
+		if (grid.kind[i0] == Grid.GROUND or grid.kind[i0] == Grid.WEB) and grid.deco[i0] != 95:
+			cands.append(c0)
 	var humans := humans_alive()
 	for tries in 30:
 		if cands.is_empty():
 			break
 		var c: Vector2i = cands[rng.randi() % cands.size()]
-		var i := grid.idx(c.x, c.y)
-		if grid.kind[i] != Grid.GROUND or grid.deco[i] == 95:
-			continue
 		var p := grid.center(c.x, c.y)
 		var close := false
 		for h in humans:
@@ -1701,9 +1874,57 @@ func _update_switches_and_crystal(dt: float) -> void:
 					c.carrying = true
 					toast("TOAST_CRYSTAL_TAKEN", Color("9fe8ff"), {p = c.pid + 1})
 					sfx("pickup", c.position.x)
+					if crystal_taken_at < 0.0:
+						_on_crystal_taken()
 					break
 		elif crystal.carrier != null and not crystal.carrier.dead:
 			crystal.p = crystal.carrier.position + Vector2(0, -22)
+
+
+## Primeira vez que o cristal sai do lugar: alarme (todas as sentinelas acordam, em cascata a partir do altar) e,
+## com hordes.after_crystal, as hordas mudam para o ritmo da fuga.
+func _on_crystal_taken() -> void:
+	crystal_taken_at = time
+	var any := false
+	for b in bugs:
+		if b.kind == "sentinel" and not b.dead and not b.awake:
+			b.wake(0.2 + b.position.distance_to(crystal.p) / 600.0)
+			any = true
+	if settings.has("hordes") and settings.hordes.has("after_crystal"):
+		horde_timer = minf(horde_timer, 1.0)
+		any = true
+	if any:
+		toast("TOAST_ALARM", Color("ff5a5a"))
+		sfx("alarm", crystal.p.x)
+
+
+## settings.extraction_wait: com o cristal na zona de 'E', a nave é chamada e chega em N s. O relógio só corre
+## com o portador dentro da zona (Bal.EXTRACTION.zone). Sem a espera, chegar a 'E' basta (_objective_update).
+func _update_extraction(dt: float) -> void:
+	var wait: float = float(settings.get("extraction_wait", 0.0))
+	if wait <= 0.0 or extract_done or crystal == null or not crystal.carried or outcome != "":
+		return
+	var cr = crystal.carrier
+	if cr == null or cr.dead:
+		return
+	var inside: bool = cr.position.distance_to(extraction) <= float(Bal.EXTRACTION.zone)
+	if not inside:
+		return
+	if extract_left < 0.0:
+		extract_left = wait
+		toast("TOAST_SHIP_CALLED", Color("9fe8ff"), {s = roundi(wait)})
+		sfx("switch", extraction.x)
+	extract_left = maxf(0.0, extract_left - dt)
+	if extract_left <= 2.5 and not _ship_sent:
+		_ship_sent = true # a nave passa por cima da zona e recolhe o cristal
+		var ship := Vehicle.new()
+		ship.setup_dropship(self, Vector2(-100, extraction.y), Bal.VEHICLES.dropship_speed, 0.0, [], cr.pid)
+		ship.uid = _uid()
+		vehicles.append(ship)
+		air.add_child(ship)
+		sfx("jet", extraction.x)
+	if extract_left <= 0.0:
+		extract_done = true
 
 
 func _compact() -> void:
@@ -1760,8 +1981,12 @@ func _sync_visuals() -> void:
 		sw.sync_visual()
 	for wl in walls.values():
 		wl.sync_visual()
+	for wb in webs.values():
+		wb.sync_visual()
 	for tu in turrets:
 		tu.sync_visual()
+	if altar != null:
+		altar.sync_visual()
 	if generator != null:
 		generator.sync_visual()
 	for v in vehicles:
@@ -1821,6 +2046,8 @@ func _objective_update() -> String:
 				return "failed"
 			return "done" if convoy_state == "arrived" else ""
 		"retrieve":
+			if float(settings.get("extraction_wait", 0.0)) > 0.0:
+				return "done" if extract_done else ""
 			if crystal != null and crystal.carried and crystal.carrier != null and not crystal.carrier.dead:
 				if crystal.carrier.position.distance_to(extraction) < 32.0:
 					return "done"
@@ -1872,6 +2099,10 @@ func objective_parts() -> Array:
 				return ["OBJ_HEART", {}]
 			if not crystal.carried:
 				return ["OBJ_TAKE_CRYSTAL", {}]
+			if extract_left >= 0.0:
+				var cr = crystal.carrier
+				var inside: bool = cr != null and not cr.dead and cr.position.distance_to(extraction) <= float(Bal.EXTRACTION.zone)
+				return ["OBJ_EXTRACT_WAIT" if inside else "OBJ_EXTRACT_BACK", {s = ceili(extract_left)}]
 			return ["OBJ_CARRY_CRYSTAL", {}]
 		"tutorial":
 			if tutorial != null:
@@ -1994,6 +2225,152 @@ func _blast_walls(p: Vector2, radius: float, damage: float) -> void:
 
 
 # =============================================================================
+# sacos de areia (settings.sandbags)
+# =============================================================================
+
+## As casas da linha à frente do comandante, perpendicular ao olhar (no olhar diagonal, a linha é diagonal).
+func sandbag_plan(c: Commander) -> Array:
+	var fwd := Vector2(cos(c.face), sin(c.face))
+	var d8 := Vector2i(roundi(fwd.x), roundi(fwd.y))
+	var center := grid.cell_of(c.position + fwd * Bal.TILE * 1.25)
+	var side := Vector2i(-d8.y, d8.x)
+	var cells: Array = []
+	var half := int(Bal.SANDBAG.line) / 2
+	for k in range(-half, half + 1):
+		cells.append(center + side * k)
+	return cells
+
+
+## Círculo encostando na casa de centro `cc`?
+static func _circle_in_cell(p: Vector2, r: float, cc: Vector2) -> bool:
+	var half := Bal.TILE * 0.5
+	var dx := maxf(absf(p.x - cc.x) - half, 0.0)
+	var dy := maxf(absf(p.y - cc.y) - half, 0.0)
+	return dx * dx + dy * dy < r * r
+
+
+## Dá para montar saco de areia nesta casa? Só em chão livre, sem unidade, estrutura, item ou flor em cima.
+func sandbag_cell_ok(cell: Vector2i) -> bool:
+	if not grid.in_bounds(cell.x, cell.y):
+		return false
+	var i := grid.idx(cell.x, cell.y)
+	if grid.kind[i] != Grid.GROUND:
+		return false
+	var cc := grid.center(cell.x, cell.y)
+	for h in humans_alive():
+		if _circle_in_cell(h.position, h.r, cc):
+			return false
+	for b in bugs:
+		if not b.dead and _circle_in_cell(b.position, b.r, cc):
+			return false
+	for arr in [nests, turrets, switches, pickups, flowers]:
+		for o in arr:
+			if not o.dead and _circle_in_cell(o.position, o.r + 2.0, cc):
+				return false
+	for o2 in [generator, altar]:
+		if o2 != null and not o2.dead and _circle_in_cell(o2.position, o2.r + 2.0, cc):
+			return false
+	return true
+
+
+## Inseto acordado a menos de Bal.SANDBAG.no_bug_radius de alguma das casas?
+func _bugs_near_cells(cells: Array) -> bool:
+	var rad: float = Bal.SANDBAG.no_bug_radius
+	for cell in cells:
+		var cc := grid.center(cell.x, cell.y)
+		for b in bugs:
+			if b.dead or (b.kind == "sentinel" and not b.awake):
+				continue
+			if b.position.distance_to(cc) < rad + b.r:
+				return true
+	return false
+
+
+## Pedido de montar (tecla própria): confere kit e lugar e começa a montagem (Commander.build_t).
+func sandbag_request(c: Commander) -> void:
+	if not settings.get("sandbags", false) or c.dead or c.build_t > 0.0 or outcome != "":
+		return
+	if c.sandbag_kits <= 0:
+		toast("TOAST_SANDBAG_NO_KIT", Color("cccccc"), {p = c.pid + 1})
+		return
+	var ok: Array = []
+	for cell in sandbag_plan(c):
+		if sandbag_cell_ok(cell):
+			ok.append(cell)
+	if ok.is_empty():
+		toast("TOAST_SANDBAG_BLOCKED", Color("cccccc"), {p = c.pid + 1})
+		return
+	if _bugs_near_cells(ok):
+		toast("TOAST_SANDBAG_BUGS", Color("ff9f43"), {p = c.pid + 1})
+		return
+	c.build_cells = ok
+	c.build_t = float(Bal.SANDBAG.build_time)
+	sfx("throw", c.position.x)
+
+
+## Fim da montagem: grava as casas como muro fraco. Passou de max_tiles, o conjunto mais antigo se desfaz.
+func place_sandbags(c: Commander) -> void:
+	var placed: Array = []
+	for cell in c.build_cells:
+		if sandbag_cell_ok(cell):
+			placed.append(grid.idx(cell.x, cell.y))
+	c.build_cells = []
+	if placed.is_empty():
+		toast("TOAST_SANDBAG_BLOCKED", Color("cccccc"), {p = c.pid + 1})
+		return
+	c.sandbag_kits -= 1
+	var sets: Array = sandbag_sets[c.pid]
+	while not sets.is_empty() and alive_sandbags(c.pid) + placed.size() > int(Bal.SANDBAG.max_tiles):
+		_remove_sandbag_set(sets.pop_front())
+	for i in placed:
+		add_sandbag(i, c.pid)
+		fx.dust(grid.center_i(i), 5)
+	sets.append(placed)
+	record("sandbag", [placed, c.pid])
+	sfx("burrow", c.position.x)
+
+
+## Casa `i` vira saco de areia do comandante `pid` (host e, pelo evento "sandbag", cliente).
+func add_sandbag(i: int, pid: int) -> void:
+	grid.kind[i] = Grid.WALL
+	grid.hp[i] = Bal.SANDBAG.hp
+	grid.max_hp[i] = Bal.SANDBAG.hp
+	grid.version += 1
+	_wall_sent.erase(i)
+	sandbag_cells[i] = pid
+	var wl := Prop.new()
+	wl.setup_wall(self, grid.center_i(i), i, false)
+	wl.sandbag = true
+	walls[i] = wl
+	entities.add_child(wl)
+	walls_version += 1
+
+
+## Sacos vivos do comandante `pid`.
+func alive_sandbags(pid: int) -> int:
+	var n := 0
+	for i in sandbag_cells:
+		if int(sandbag_cells[i]) == pid and walls.has(i):
+			n += 1
+	return n
+
+
+func _remove_sandbag_set(cells: Array) -> void:
+	for i in cells:
+		if not sandbag_cells.has(i) or not walls.has(i):
+			continue
+		sandbag_cells.erase(i)
+		grid.kind[i] = Grid.GROUND
+		grid.deco[i] = 120
+		grid.version += 1
+		walls[i].queue_free()
+		walls.erase(i)
+		walls_version += 1
+		_record_wall(i, true)
+		fx.dust(grid.center_i(i), 4)
+
+
+# =============================================================================
 # depuração / testes
 # =============================================================================
 
@@ -2013,6 +2390,9 @@ func disconnect_commander(pid: int) -> void:
 	for s in soldiers:
 		if s.pid == pid:
 			s.pid = 0 # o pelotão passa para o P1
+	for rb in robots:
+		if rb.pid == pid:
+			rb.pid = 0
 	toast("TOAST_PLAYER_LEFT", Color("ff9f43"), {p = pid + 1})
 
 

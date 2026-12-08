@@ -69,10 +69,11 @@ Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do 
 ### 3.1.1 Manual de campo (tutorial)
 - `scripts/ui/field_manual.gd`. Abre sozinho na primeira vez que o jogador aperta COMEÇAR na missão 1
   (`Game.tutorial_seen`, salvo no progresso) e a qualquer momento pelo menu. Missões seguintes não mostram.
-- 5 páginas: **Bem-vindo** (premissa, tropas = vidas, renascer, derrota, objetivo) · **Controles** (teclas
+- 6 páginas: **Bem-vindo** (premissa, tropas = vidas, renascer, derrota, objetivo) · **Controles** (teclas
   desenhadas para teclado e controle + as 4 ordens) · **Jogando em grupo** (P1–P4 com cores e dispositivos,
   jogo em rede) · **Conheça o inimigo** (aracnídeo, cuspidor, matriarca, filhote, ninho e flor, com o sprite
-  animado do jogo e como cada um ataca) · **Apoio e dicas** (6 pickups, metralhadoras, muros, avisos de horda).
+  animado do jogo e como cada um ataca) · **Apoio e dicas** (6 pickups, metralhadoras, muros, avisos de horda) ·
+  **Cavernas e templos** (sentinela, teia, tanque com ordens, sacos de areia).
 - Navegação: setas/direcional viram a página, Enter avança, Esc pula. `-- --manual[=N]` abre direto (screenshot).
 - Ilustrações das páginas 1 e 3 geradas no Codex (`art_src/codex/tutorial/prompt_*.md`) →
   `python -I tools/process_art.py tutorial` → `assets/ui/`.
@@ -186,6 +187,14 @@ continua lá quando o comandante manda SEGUIR.
 | Defender | volta ao ponto onde recebeu a ordem e segura a posição |
 | Seguir | formação em anéis em volta do comandante (ângulo áureo) |
 
+O **tanque** (apoio "Blindado", item 3 e o `R` das fases de cristal) tem dono e obedece às mesmas ordens, no mesmo
+raio (`Bal.TANK`; cor do dono no casco, anel e barra de vida): **Seguir** vai atrás do comandante a ~2 casas e atira
+andando (a torre gira à parte); o caminho dele só passa por trechos de **2 casas de largura** (`Grid.MODE_TANK`): diante
+de um vão de 1 casa, ou travado por 1,5 s, ele avisa (`TOAST_TANK_BLOCKED`), mostra um "!" e segura a posição até o
+comandante voltar ou dar outra ordem. **Defender** segura o ponto da ordem; **Atacar** caça pelo campo de fluxo (o
+comportamento antigo); **Normal** patrulha em volta. Chega sempre em Seguir com quem pegou o item ou chamou o apoio.
+Esmaga filhotes e aracnídeos, empurra teias (4 PV/s) e atira nelas.
+
 Melhorias de IA desta versão (o MVP tinha IA fraca):
 - **Escolha de alvo por ameaça**: prioriza matriarca e insetos perto do comandante, depois o mais próximo.
 - **Fogo distribuído**: soldados evitam focar todos no mesmo inseto já "condenado" (dano previsto).
@@ -218,14 +227,16 @@ IA da **matriarca** (aranha grande):
 | Coração da colmeia | ninho gigante da missão final; ao morrer libera o cristal |
 | Flor | broto que abre em 7 s (as do mapa, em ~14 s); se um aracnídeo tocar, vira matriarca. Humanos pisam para arrancar |
 | Emboscada | após 75 s, grupos brotam do chão perto dos humanos (aviso de 1 s com poeira) |
-| Horda | grupo que chega por uma borda do mapa (anel vermelho de aviso). Em defesas vem até o fim; nas outras missões, enquanto houver ninhos. Cresce com o tempo e pode trazer uma matriarca |
+| Horda | grupo que chega por uma borda do mapa (anel vermelho de aviso). Em defesas vem até o fim; nas outras missões, enquanto houver ninhos (ou, com `after_crystal`, até a extração). Cresce com o tempo e pode trazer uma matriarca |
+| Sentinela (`D`) | aranha grande que **dorme** até um humano à vista chegar a 4 casas, levar dano, uma explosão cair perto, uma vizinha acordar (cadeia de 5 casas) ou soar o alarme. Acordada, não anda: rajadas de 3 cuspes a cada 1,6 s, alcance de ~8 casas (muros e sacos barram; teias não). Dormindo leva **dano dobrado** (uma granada a mata) e só é alvo de soldado/tanque em **Atacar**. 14 PV, 6 de mérito (`Bal.SENTINEL`) |
+| Teia (`w`) | tile das aranhas: humanos e o tanque não passam, insetos sim; a bala para nela e a fere (20 PV), chamas ×3, granada e plasma em área, o buggy rasga; tapa a visão dos soldados (o cuspe passa). Com `webs_regrow`, volta em 45 s sem humano a 3 casas (`Bal.WEB`) |
 
 ### 4.5 Pickups
 | Pickup | Efeito |
 |---|---|
 | Reforço terrestre | buggies entram pela borda, atropelam insetos e desembarcam 6 soldados (+6 tropas) |
 | Ataque aéreo | nave solta 4 soldados na linha do comandante; 2ª passagem bombardeia a faixa com mais insetos |
-| Apoio blindado | robô aliado autônomo com canhão (90 PV) |
+| Apoio blindado | tanque aliado com canhão (90 PV), já em Seguir com quem pegou; obedece às ordens (§4.3) |
 | Lança-chamas | 260 de combustível; cone curto, atravessa |
 | Canhão de plasma | 30 tiros perfurantes com explosão |
 | Granadas | +3 granadas (máx. 9) |
@@ -237,7 +248,7 @@ fim) para chamar ajuda a qualquer momento. Recarga compartilhada pelo esquadrão
 | Apoio | Custo | Recarga | Efeito (o mesmo do item do mapa) |
 |---|---|---|---|
 | Novo esquadrão | 80 | 30 s | buggies trazem 6 soldados até quem chamou |
-| Blindado | 120 | 60 s | robô aliado com canhão |
+| Blindado | 120 | 60 s | tanque aliado com canhão, em Seguir com quem chamou |
 | Granadas | 25 | 8 s | +3 granadas para quem chamou |
 | Ataque aéreo | 100 | 45 s | nave solta 4 soldados e bombardeia a faixa com mais insetos |
 
@@ -265,6 +276,25 @@ gerador) pela estrada `:` de `G` até `E` (`Missions.road_path`: busca em largur
 - Rede: a posição do gerador vai no snapshot (protocolo 6).
 Rede de segurança: uma defesa sem hordas, sem ninhos e sem insetos por 3 s termina em vitória ("área segura").
 
+**Fases de cristal (Grutas de Vidro e Templo das Sentinelas).** Saíram de `docs/ideias/NOVAS_FASES_2.md` (sessão de
+ideias de 2026-12-08), com a arte de `docs/ideias/ASSETS_FASES_D_E.md`. Mecânicas:
+- `retrieve` aceita o cristal solto num **altar** (`K`) no lugar do coração (`H`). Pegar o cristal pela 1ª vez soa o
+  **alarme**: todas as sentinelas acordam em cascata a partir do altar e `settings.hordes.after_crystal` substitui as
+  hordas (o `start` conta a partir dali; seguem até a extração mesmo sem ninhos).
+- `after_crystal.waves = { on, off }`: ondas de 20 s com 12 s de calma (`TOAST_WAVE` / `TOAST_WAVE_CALM`).
+- `settings.extraction_wait`: levar o cristal à zona de `E` (raio de 3 casas, `Bal.EXTRACTION.zone`) chama a nave,
+  que chega em 40 s; o relógio só corre com o portador na zona (anel com o tempo em volta de `E`; a nave passa por
+  cima no fim).
+- **Sacos de areia** (`settings.sandbags`, do Templo até o fim): tecla própria (R / ponto e vírgula / Y no controle).
+  O comandante monta uma linha de 3 casas de muro fraco (24 PV) uma casa à frente, perpendicular ao olhar (diagonal
+  no olhar diagonal). Leva 1,2 s parado (andar cancela; não atira enquanto monta); não monta em casa ocupada nem com
+  inseto acordado a 1,5 casa. 2 kits no início, até 3, um volta a cada 30 s; no máximo 9 casas por comandante (o
+  conjunto mais antigo se desfaz). Insetos roem como muro (matriarca ×3). Ícones de kit no painel do jogador.
+- Hordas em mapas quase todos de rocha: `_edge_spawn_point` sorteia só entre as casas de borda caminháveis (as
+  "tocas"), senão ~1 horda em 5 não achava lugar.
+- Rede: protocolo 7 (comando com 11 bytes: contador de sacos; snapshot com dono/ordem do tanque, sentinela
+  acordada, kits e montagem do comandante; eventos `sandbag` e `web`; queda da teia pelo evento `wall`).
+
 ### 4.6.1 Campanha
 
 Linha de Trincheiras (M4): enxame contínuo por norte, leste e oeste desde os 10 s (2 grupos por onda, crescendo);
@@ -283,8 +313,10 @@ muito mérito e soldados, o resto da defesa ficava fácil (playtest de 2026-11-2
 | 4 | Posto Avançado Eco | survive 210 s | dois anéis (sacos de areia + muralha), hordas a partir de 40 s |
 | 5 | Travessia Rubra | escort | o gerador do Posto Eco vai de transporte pelo cânion até as Trincheiras; 3 barricadas, 4 ninhos, hordas pelo norte e pelo sul |
 | 6 | Linha de Trincheiras | hold 400 abates | duas trincheiras com metralhadoras de ponto, hordas pelo norte e pelos flancos |
-| 7 | Fortaleza Bastião | survive 240 s | muralhas concêntricas, portões desalinhados, fosso de ácido, 8 metralhadoras; faixa larga fora da muralha e enxame quase contínuo (grupos de 2–3 a cada ~2 s, crescendo +42%/min) |
-| 8 | Coração da Colmeia | retrieve | final: interior da estação, cristal e extração |
+| 7 | Grutas de Vidro | retrieve (coração) | caverna (`cave`) em labirinto: corredores de 2 casas para o tanque e vãos de 1 só para a infantaria, 15 teias que voltam a crescer, coração com 4 entradas; começa com um tanque em Seguir; hordas pelas duas tocas e, com o cristal, também pela boca da caverna |
+| 8 | Fortaleza Bastião | survive 240 s | muralhas concêntricas, portões desalinhados, fosso de ácido, 8 metralhadoras; faixa larga fora da muralha e enxame quase contínuo (grupos de 2–3 a cada ~2 s, crescendo +42%/min) |
+| 9 | Templo das Sentinelas | retrieve (altar) | noite (`night`), templo (`temple`) com 12 sentinelas dormindo, salão fechado por 5 teias, cristal no altar; o alarme traz ondas com calmaria; sacos de areia liberados; espera de 40 s pela nave na extração |
+| 10 | Coração da Colmeia | retrieve | final: interior da estação, cristal e extração (sacos de areia valem aqui também) |
 
 Os mapas das defesas (Posto Eco, Trincheiras, Fortaleza) são gerados por `tools/build_maps.py`. Brejo e Travessia
 saíram de `docs/ideias/NOVAS_FASES.md` (2026-12-08). A ordem de `Missions.LIST` é a da campanha; o progresso salvo
@@ -294,6 +326,12 @@ convertidos, e uma missão nova no meio abre sozinha para quem já concluiu a an
 Sonda da Travessia (bot que acompanha o transporte com o pelotão em SEGUIR, 3 sementes): Recruta vence as 3 (gerador
 96%); Soldado perde com 63–92% do caminho; Veterano com 38–50%. O bot não usa granadas nas barricadas nem a barra de
 apoio.
+
+Sonda das fases de cristal (`-- --test --probe-retrieve=md,me`; bot com o pelotão e o tanque em SEGUIR, granadas nas
+sentinelas dormindo, barra de apoio e sacos na extração; 3 sementes, 2026-12-08): Templo no Soldado vence as 3
+(80–144 s, 5–15 tropas perdidas); Grutas no Recruta vence 1 de 3 e no Soldado perde as 3 (258–295 s). O mesmo bot
+perde a M6 no Recruta e no Soldado (~100–130 s): ele é fraco em missões com coração, então a régua das Grutas é o
+playtest. Depois da sonda, as hordas das Grutas ficaram 10% mais leves.
 
 ### 4.7 Dificuldades
 | | Recruta | Soldado | Veterano |
@@ -334,8 +372,11 @@ primeiro. O briefing mostra quem ficou com o quê.
 |---|---|---|---|---|---|---|
 | P1 | W A S D | Espaço / J | Q / K | E / L | Shift esq. | 1 2 3 4 |
 | P2 | Setas | Numpad 0 | Numpad 1 | Numpad 2 | Numpad 3 | Numpad 4–7 |
-| P3 | Controle 1 (analógico) | A / RT | LB (ou X/Y) | RB (ou B) | LT | direcional ↑ → ↓ ← |
-| P4 | Controle 2 (analógico) | A / RT | LB (ou X/Y) | RB (ou B) | LT | direcional ↑ → ↓ ← |
+| P3 | Controle 1 (analógico) | A / RT | LB (ou X) | RB (ou B) | LT | direcional ↑ → ↓ ← |
+| P4 | Controle 2 (analógico) | A / RT | LB (ou X) | RB (ou B) | LT | direcional ↑ → ↓ ← |
+
+Sacos de areia (só nas missões que os liberam): **R** ou **I** (P1), **Numpad 8** ou **ponto e vírgula** (P2), **Y** no
+controle (o Y deixou de ser atalho de ordem).
 
 Nos menus, o analógico/direcional navega, **A** confirma e **B** volta. Com 1 jogador, o controle 1 também comanda o P1. F1–F4 escolhem a ordem direto (1–4 são a barra de apoio). Esc/Start pausa.
 
@@ -382,6 +423,16 @@ Tamanhos são o tamanho final no jogo (o pipeline reduz e quantiza a paleta).
 | `cliff.png` | paredão de rocha em escamas, faixa horizontal sem emenda | 1 | 128×32 |
 | `creep.png` | decalques de trepadeira roxa e casulos rosa | 4 | 64×64 |
 | `title_bg.png` | arte-chave do menu, 16:9, sem texto | 1 | 1280×720 |
+| `sentinel.png` | sentinela de cima, olhando para a direita: dormente, acordada | 2 | 56×56 |
+| `altar.png` | altar em 3/4: com o cristal, vazio | 2 | 48×64 |
+| `crystal_cluster.png` | aglomerado de cristal em 3/4 (decoração do `^` na caverna e no templo) | 3 | 32×40 |
+| `web.png` | teia orbital rente ao chão (fios finos suavizados, véu, orvalho, sombra suave): colunas = inteira, rasgada, em farrapos; linhas = 3 variações (cada casa usa uma) | 9 | 32×32 |
+| `sandbags.png` | sacos de areia montados, mesmo layout de `walls.png` | — | 256×128 |
+| `ground_cave.png`, `ground_cave_vein.png`, `rock_cave.png`, `cliff_cave.png` | chão, veios, topo de rocha e paredão da caverna | 1 | 256×256 / 128×32 |
+| `ground_temple.png`, `ground_temple_vein.png`, `rock_temple.png`, `cliff_temple.png` | lajes, veias, blocos lavrados e friso do templo | 1 | 256×256 / 128×32 |
+| `ui/sandbag_icon.png`, `ui/sandbag_kit.png` | ícone dos sacos (manual) e de cada kit (painel) | 1 | 64×64 / 16×16 |
+
+Os assets das fases de cristal saem de `tools/build_cave_assets.py` (prompts do Codex em `art_src/codex/<asset>/`).
 
 FX (tiros, faíscas, gosma, explosões, fumaça) e marcadores de UI ficam **procedurais** no código.
 
@@ -467,7 +518,7 @@ e não entra nos snapshots. O teste `_test_visuals` confere que ligar a parte vi
 | Peça | Arquivo | O que faz |
 |---|---|---|
 | Palco | `scripts/world/stage.gd` | O mundo é desenhado num `SubViewport` fixo de 1280×640 e composto na tela por `shaders/composite.gdshader` (ampliação nítida, brilho, cor, vinheta). O HUD fica fora, na resolução da janela |
-| Clima | `scripts/world/ambience.gd` | Predefinições por hora do dia: luz ambiente, sol, sombras, postes, saturação do chão e cor final. A missão escolhe com `ambience = "..."`. A campanha é um dia: Queda Quente e Brejo das Rainhas amanhecer (`dawn`) · Sinal Perdido meio-dia (`noon`) · Posto Eco e Travessia Rubra tarde (`afternoon`) · Trincheiras céu encoberto de poeira (`storm`, sem névoa nem rajadas: atrapalhavam a leitura) · Fortaleza entardecer (`dusk`) · Coração interior escuro (`hive`) |
+| Clima | `scripts/world/ambience.gd` | Predefinições por hora do dia: luz ambiente, sol, sombras, postes, saturação do chão e cor final. A missão escolhe com `ambience = "..."`. A campanha é um dia: Queda Quente e Brejo das Rainhas amanhecer (`dawn`) · Sinal Perdido meio-dia (`noon`) · Posto Eco e Travessia Rubra tarde (`afternoon`) · Trincheiras céu encoberto de poeira (`storm`, sem névoa nem rajadas: atrapalhavam a leitura) · Grutas sem sol (`cave`: lanternas, ácido, ninhos e cristais) · Fortaleza entardecer (`dusk`) · Templo à noite (`night`, lua fria e vaga-lumes) · Coração interior escuro (`hive`) |
 | Gosma | `Fx.hit`, `Fx.goo` | Tiro que acerta um inseto solta um estalo e poucas gotas no sentido do tiro (2 no filhote, 3 na aranha, 7 e maiores na matriarca); as gotas saltam, caem e deixam um respingo que some. De propósito discreto, para não poluir com dezenas de aranhas levando tiro. Luz própria, sem halo |
 | Luz | `scripts/world/lighting.gd` | `CanvasModulate` (ambiente) + `DirectionalLight2D` (sol) + luzes pontuais: fixas (gerador, postes nos cantos dos muros, portões, ácido, ninhos, relés), seguidoras (plasma, chamas, pickups, poças) e clarões (tiros, explosões), que nascem das chamadas de `Fx` |
 | Relevo | `tools/build_normals.py`, `Art.lit()` | Mapa de relevo (normal map) por sprite, gerado da silhueta e do brilho; o do terreno sai do brilho da textura em tempo de carga. Desenhos sem relevo usam `Art.flat_material()` para receber a mesma luz que o chão |

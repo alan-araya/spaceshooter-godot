@@ -5,14 +5,18 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 ## Comandos
 - Godot: `D:\Godot Global\Godot_v4.8-beta3\Godot_v4.8-beta3_win64_console.exe` (o MCP `godot` usa o mesmo).
 - Depois de criar/renomear um script com `class_name`: `godot --headless --path . --import` (regera o cache de classes).
-- Testes: `godot --headless --path . -- --test` (precisa terminar com `0 falhas`).
+- Testes: `godot --headless --path . -- --test` (precisa terminar com `0 falhas`). Só alguns: `-- --test --only=webs,sentinels`
+  (nomes de `_test_<nome>` em `tests/sim_tests.gd`).
 - Screenshot de uma missão: `godot --path . -- --mission=4 --autostart --shot=<png> --shot-after=6 --quit-after-shot`
-  (`--mission=N` é a posição na campanha de 8: 2 = Brejo das Rainhas, 5 = Travessia Rubra; nos testes use o id, `_idx("m3")`).
+  (`--mission=N` é a posição na campanha de 10: 2 = Brejo das Rainhas, 5 = Travessia Rubra, 7 = Grutas de Vidro,
+  9 = Templo das Sentinelas; nos testes use o id, `_idx("m3")`).
 - Desempenho: os testes imprimem o perfil por seção do `World.update`; `-- --mission=1 --autostart --stress` mede um frame renderizado.
 - Balanceamento das defesas: `-- --test --probe` (bot parado no gerador, 1 jogador, Soldado; `--probe-diff=dificil`,
   `--probe-players=3`, `--probe-seeds=3`; `--probe=mb` = escolta: o bot acompanha o transporte, `--probe-trace`
   imprime o comboio a cada 2 s) e
-  `-- --test --timeline=m3` (estado da missão segundo a segundo).
+  `-- --test --timeline=m3` (estado da missão segundo a segundo). Fases de cristal: `-- --test --probe-retrieve=md,me`
+  (bot vai ao coração/altar com o pelotão e o tanque em Seguir, volta com o cristal e monta sacos na extração;
+  `--probe-diff`, `--probe-seeds`; imprime a linha do tempo a cada 15 s).
 - Mapas das defesas em camadas: `python -I tools/build_maps.py` (imprime os mapas para colar em missions.gd).
 - Rede com 2 instâncias: host `-- --net-host --mission=3 --net-start-when=2 --net-log --quit-after=30` (pode ser
   `--headless`) e cliente `-- --net-join=127.0.0.1 --net-bot --net-log --quit-after=24`. `-- --loopback` = réplica sem rede.
@@ -31,6 +35,8 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   caminho na variável BLENDER). Depois de gerar PNG novo: `godot --headless --path . --import`.
   FPS: `godot --path . --disable-vsync --print-fps -- --mission=5 --autostart --seed=11 --quit-after=40 > fps.txt 2>&1`
   (sempre para arquivo: pelo pipe o número sai errado).
+- Assets das fases de cristal (sentinela, altar, cristais, teia, sacos de areia, chão/rocha da caverna e do templo):
+  `python -I tools/build_cave_assets.py [nomes]` (guia em `docs/ideias/ASSETS_FASES_D_E.md`).
 - Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar]`
   (`support_bar`: ícones da barra de apoio; a redução final para 64 px é no PhotoCraft, veja a docstring)
   (`icon` gera `icon.png` e `icon.ico` na raiz).

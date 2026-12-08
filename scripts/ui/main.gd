@@ -11,6 +11,9 @@ extends Node
 ##   --fx-demo=SEG   aos SEG segundos dispara efeitos de explosão ao lado do P1 (só visual, para screenshot)
 ##   --hurt-demo=SEG   aos SEG segundos dispara o aviso de dano na tela
 ##   --support-demo=SEG   aos SEG segundos dá mérito e chama um esquadrão (screenshot da barra de apoio)
+##   --select   abre direto a seleção de missões (com --unlockall, todas liberadas)
+##   --cave-demo=SEG   aos SEG segundos leva o cristal, o P1, o pelotão e o tanque à extração e monta sacos de areia
+##                     (screenshot das fases de cristal)
 ##   --test [--probe] [--timeline=m3]   testes headless
 ##   --shot=arquivo.png --shot-after=SEG --quit-after-shot   screenshot
 ##   --shot-all=PASTA [--shot-after=SEG]   uma janela só: joga cada missão SEG segundos e salva mN.png
@@ -132,6 +135,9 @@ func _ready() -> void:
 		return
 	if args.has("audio-menu"): # screenshot do menu ÁUDIO
 		show_audio(show_menu)
+		return
+	if args.has("select"): # screenshot da seleção de missões
+		show_select()
 		return
 	if args.has("tutorial-offer"):
 		show_tutorial_offer()
@@ -418,8 +424,19 @@ func show_select() -> void:
 	box.add_child(UiKit.label(L.t("SELECT_TITLE"), 34, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(UiKit.label(L.t("SELECT_MERIT", {m = Game.merit_total}), 16, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	var tut := UiKit.button(L.t("SELECT_TUTORIAL") + (" ✓" if Game.tutorial_done else ""),
-		func(): start_tutorial(not Game.tutorial_seen), 520)
+		func(): start_tutorial(not Game.tutorial_seen), 820)
 	box.add_child(tut)
+	# duas colunas, na ordem da campanha (1–5 à esquerda, 6–10 à direita): 10 missões cabem na tela
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 10)
+	box.add_child(cols)
+	var half := ceili(Missions.count() / 2.0)
+	var lists: Array = []
+	for k in 2:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 10)
+		cols.add_child(v)
+		lists.append(v)
 	var first: Button = null
 	for i in Missions.count():
 		var m := Missions.get_mission(i)
@@ -427,12 +444,12 @@ func show_select() -> void:
 		var pick := func() -> void:
 			Game.mission_index = i
 			show_briefing()
-		var b := UiKit.button(L.t("SELECT_ITEM", {n = i + 1, name = "@" + m.name}) + done, pick, 520)
+		var b := UiKit.button(L.t("SELECT_ITEM", {n = i + 1, name = "@" + m.name}) + done, pick, 405)
 		b.disabled = not Game.is_unlocked(i) and not args.has("unlockall")
-		box.add_child(b)
+		lists[0 if i < half else 1].add_child(b)
 		if first == null and not b.disabled:
 			first = b
-	box.add_child(UiKit.button(L.t("BACK"), show_menu, 520))
+	box.add_child(UiKit.button(L.t("BACK"), show_menu, 820))
 	(first if first != null else tut).grab_focus.call_deferred()
 
 
@@ -1073,6 +1090,37 @@ func _fx_demo() -> void:
 		args.erase("support-demo")
 		world.merit += Bal.SUPPORT.squad.cost + 30
 		world.call_support(world.commanders[0], "squad")
+	if args.has("cave-demo") and world.time >= float(args["cave-demo"]):
+		args.erase("cave-demo")
+		_cave_demo()
+
+
+## Depuração (screenshot): cristal com o P1 na extração, pelotão e tanque em volta e dois conjuntos de sacos.
+func _cave_demo() -> void:
+	var c: Commander = world.commanders[0]
+	if world.crystal == null or world.extraction == Vector2.INF:
+		return
+	c.position = world.extraction + Vector2(40, -20)
+	world.crystal.carried = true
+	world.crystal.carrier = c
+	c.carrying = true
+	world._on_crystal_taken()
+	var i := 0
+	for s in world.soldiers:
+		s.position = c.position + Vector2(-30 + (i % 3) * 22, 30 + (i / 3) * 20)
+		i += 1
+	for rb in world.robots:
+		rb.position = c.position + Vector2(-60, -50)
+	if world.settings.get("sandbags", false):
+		for f in [0.0, -PI / 2.0]:
+			c.face = f
+			c.sandbag_kits = 3
+			c.build_cells = []
+			for cell in world.sandbag_plan(c):
+				if world.sandbag_cell_ok(cell):
+					c.build_cells.append(cell)
+			world.place_sandbags(c)
+	c.face = 0.0
 
 
 ## Pulso vermelho na tela quando um comandante DESTE jogador perde vida (só leitura do estado).

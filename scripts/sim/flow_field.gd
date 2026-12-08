@@ -2,11 +2,13 @@ class_name FlowField
 extends RefCounted
 ## Campo de fluxo: custo de cada célula até a fonte mais próxima (Dijkstra multi-fonte).
 ## mode BUG: muros e portões custam caro (o inseto vai até eles e os destrói).
-## mode HUMAN: muros bloqueiam, portões passam.
+## mode HUMAN: muros bloqueiam, portões passam; teias custam caro (o soldado vai até ela e a derruba).
+## Teias não atrasam os insetos (aranhas atravessam a própria teia).
 
 const DX: Array[int] = [1, -1, 0, 0, 1, 1, -1, -1]
 const DY: Array[int] = [0, 0, 1, -1, 1, -1, 1, -1]
 const DW: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.41421356, 1.41421356, 1.41421356, 1.41421356]
+const WEB_COST := 6.0 # humanos: atravessar uma teia "custa" 6 casas (derrubar leva tempo)
 
 var grid: Grid
 var mode: int
@@ -34,6 +36,8 @@ func _cell_cost(k: int) -> float:
 		return 1.0
 	if k == Grid.ROCK or k == Grid.ACID:
 		return INF
+	if k == Grid.WEB:
+		return 1.0 if mode == Grid.MODE_BUG else WEB_COST
 	if mode == Grid.MODE_BUG:
 		return wall_cost
 	if k == Grid.GATE:
@@ -123,12 +127,17 @@ func compute(sources: Array) -> void:
 				var ib := ny * cols + cx
 				if _cost[ia] == INF or _cost[ib] == INF:
 					continue
-				if mode == Grid.MODE_BUG and (g.kind[ia] != Grid.GROUND or g.kind[ib] != Grid.GROUND):
+				if mode == Grid.MODE_BUG and (_solid(g.kind[ia]) or _solid(g.kind[ib])):
 					continue
 			var nd := d0 + c * DW[k]
 			if nd < dist[ni]:
 				dist[ni] = nd
 				_push(ni, nd)
+
+
+## Insetos não cortam quina de muro/portão (que só derrubam de frente); teia e chão não contam.
+static func _solid(k: int) -> bool:
+	return k != Grid.GROUND and k != Grid.WEB
 
 
 func at(p: Vector2) -> float:

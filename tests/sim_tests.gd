@@ -16,6 +16,24 @@ func run(m: Node) -> void:
 		get_tree().quit(0)
 		return
 	print("=== ENXAME 2199 — testes da simulação ===")
+	if main.args.has("probe-retrieve"):
+		var dk2: String = main.args.get("probe-diff", "normal")
+		for id2 in String(main.args["probe-retrieve"]).split(","):
+			for k2 in int(main.args.get("probe-seeds", "1")):
+				_probe_retrieve(id2, dk2, 31 + k2, int(main.args.get("probe-players", "1")))
+		get_tree().quit(0)
+		return
+	if main.args.has("only"): # -- --test --only=webs,sandbags: só esses _test_<nome>
+		for nm in String(main.args.only).split(","):
+			if has_method("_test_" + nm):
+				call("_test_" + nm)
+			else:
+				failures.append("--only: _test_%s não existe" % nm)
+		print("=== %d ok, %d falhas ===" % [passes, failures.size()])
+		for f in failures:
+			print("FALHA: ", f)
+		get_tree().quit(0 if failures.is_empty() else 1)
+		return
 	_test_missions_valid()
 	_test_flowfield()
 	for i in Missions.count():
@@ -33,6 +51,11 @@ func run(m: Node) -> void:
 	_test_veteran_ease()
 	_test_marsh()
 	_test_convoy()
+	_test_webs()
+	_test_tank_orders()
+	_test_sentinels()
+	_test_sandbags()
+	_test_crystal_altar()
 	_test_progress_migration()
 	_test_audio_buses()
 	_test_continue_squad()
@@ -45,6 +68,7 @@ func run(m: Node) -> void:
 	_test_cmd_input_roundtrip()
 	_test_snapshot_roundtrip()
 	_test_loopback_replica()
+	_test_loopback_caves()
 	_test_wall_events()
 	_test_prediction()
 	_test_room_client()
@@ -435,6 +459,401 @@ func _test_tutorial() -> void:
 
 
 ## Brejo das Rainhas: 5 ninhos, 7 flores que abrem no dobro do tempo (bloom_rate 0.5), objetivo só os ninhos.
+## Teias 'w': humanos não passam, insetos sim; tiro para e fere, chamas ×3, granada fere; tapa a visão dos
+## soldados; settings.webs_regrow só volta sem humano perto; queda e volta chegam ao cliente.
+func _test_webs() -> void:
+	check(Grid.blocks_move(Grid.WEB, Grid.MODE_HUMAN) and not Grid.blocks_move(Grid.WEB, Grid.MODE_BUG), "teia: bloqueio errado")
+	var sim := _new_world(_idx("md"), 1, "normal", 4)
+	sim.present = false
+	sim.recording = true
+	var rep_world := _new_world(_idx("md"), 1, "normal", 4)
+	var rep := Replica.new(rep_world)
+	check(sim.webs.size() == 15, "teia: Grutas com %d teias (esperado 15)" % sim.webs.size())
+	var cells: Array = sim.webs.keys()
+	cells.sort()
+	var a: int = -1
+	for ci in cells: # teia com duas casas livres à esquerda (o tiro sai de lá)
+		if sim.grid.kind[ci - 1] == Grid.GROUND and sim.grid.kind[ci - 2] == Grid.GROUND:
+			a = ci
+			break
+	check(a >= 0, "teia: nenhuma com chão livre à esquerda")
+	if a < 0:
+		return
+	var pa := sim.grid.center_i(a)
+	# tiro de metralhadora para na teia e fere
+	var hp0: float = sim.grid.hp[a]
+	sim.projectiles.fire("mg", pa + Vector2(-60, 0), 0.0)
+	for k in 10:
+		sim.projectiles.tick(1.0 / 60.0)
+	check(sim.grid.hp[a] < hp0 and sim.projectiles.list.is_empty(), "teia: a bala não parou nem feriu (%.1f)" % sim.grid.hp[a])
+	var hp1: float = sim.grid.hp[a]
+	sim.shot_web(pa, 1.0, true)
+	check(absf(hp1 - sim.grid.hp[a] - Bal.WEB.flame_k) < 0.01, "teia: chamas não fizeram dano ×%.0f" % Bal.WEB.flame_k)
+	# visão dos soldados
+	check(not sim.grid.line_clear(pa + Vector2(-48, 0), pa + Vector2(48, 0), Grid.MODE_SHOT) or sim.grid.kind_at(pa + Vector2(48, 0)) == Grid.ROCK,
+		"teia: soldados enxergam através da teia")
+	# inseto atravessa
+	var b := sim.spawn_bug("bug", pa, 0.0)
+	check(b != null and not sim.grid.overlaps_blocked(b.position, b.r, Grid.MODE_BUG), "teia: inseto não fica dentro da teia")
+	if b != null:
+		sim.kill_enemy(b)
+	# granada derruba
+	sim.explode(pa, Bal.GRENADE.radius, Bal.GRENADE.damage, 1.0)
+	sim.explode(pa, Bal.GRENADE.radius, Bal.GRENADE.damage, 1.0)
+	check(sim.grid.kind[a] == Grid.GROUND and not sim.webs.has(a), "teia: duas granadas não derrubaram")
+	# rede: queda chega ao cliente
+	rep.push_snapshot(Snapshot.encode(sim))
+	rep.push_events(sim.net_events.duplicate())
+	sim.net_events.clear()
+	rep.catch_up()
+	check(rep_world.grid.kind[a] == Grid.GROUND and not rep_world.webs.has(a), "teia: queda não replicada")
+	# volta a crescer só sem humano perto
+	var c: Commander = sim.commanders[0]
+	_god(sim)
+	c.position = pa + Vector2(40, 0)
+	for k in 60 * 47:
+		c.position = pa + Vector2(40, 0)
+		c.in_move = Vector2.ZERO
+		sim.update(1.0 / 60.0)
+	check(sim.grid.kind[a] == Grid.GROUND, "teia: cresceu com um humano do lado")
+	for s in sim.soldiers.duplicate():
+		sim.kill_human(s)
+	for rb in sim.robots.duplicate():
+		sim.kill_human(rb)
+	c.position = sim.lz
+	for k in 60 * 3:
+		c.position = sim.lz
+		sim.update(1.0 / 60.0)
+	var far := true
+	for h in sim.humans_alive():
+		if h.position.distance_to(pa) < Bal.WEB.regrow_clear + 20.0:
+			far = false
+	check(far, "teia: teste mal montado (humano perto da teia)")
+	check(sim.grid.kind[a] == Grid.WEB and sim.webs.has(a), "teia: não voltou a crescer (webs_regrow)")
+	rep.push_snapshot(Snapshot.encode(sim))
+	rep.push_events(sim.net_events.duplicate())
+	rep.catch_up()
+	check(rep_world.grid.kind[a] == Grid.WEB and rep_world.webs.has(a), "teia: a volta não chegou ao cliente")
+	sim.queue_free()
+	rep_world.queue_free()
+
+
+## Tanque com dono e ordem: 'R' cria um por comandante; a ordem do dono o alcança e a do outro não; Seguir
+## alcança o comandante; não passa em vão de 1 casa (segura e avisa); Defender segura a âncora; empurra teia.
+func _test_tank_orders() -> void:
+	# caminho do tanque só por trechos de 2 casas
+	var g := Grid.new(10, 6, 32)
+	for i in g.n:
+		g.kind[i] = Grid.ROCK
+	for x in 10:
+		g.kind[g.idx(x, 1)] = Grid.GROUND
+		g.kind[g.idx(x, 2)] = Grid.GROUND
+	g.kind[g.idx(5, 1)] = Grid.ROCK # vão de 1 casa na coluna 5
+	g.version += 1
+	var a := g.center(1, 2)
+	var b := g.center(8, 2)
+	check(g.path_next(a, b, Grid.MODE_HUMAN) != Vector2.INF, "tanque: infantaria deveria achar o vão de 1 casa")
+	check(g.path_next(a, b, Grid.MODE_TANK) == Vector2.INF, "tanque: achou caminho por um vão de 1 casa")
+	g.kind[g.idx(5, 1)] = Grid.GROUND
+	g.version += 1
+	check(g.path_next(a, b, Grid.MODE_TANK) != Vector2.INF, "tanque: não achou o corredor de 2 casas")
+
+	var w2 := _new_world(_idx("md"), 2)
+	check(w2.robots.size() == 2 and w2.robots[0].pid == 0 and w2.robots[1].pid == 1 and w2.robots[0].order == "seguir",
+		"tanque: 'R' com 2 jogadores deveria criar 2 tanques em Seguir")
+	var c0: Commander = w2.commanders[0]
+	var t0: Robot = w2.robots[0]
+	var t1: Robot = w2.robots[1]
+	c0.position = t0.position + Vector2(20, 0)
+	w2.set_order(c0, "defender")
+	check(t0.order == "defender" and t1.order == "seguir", "tanque: ordem do P1 alcançou o tanque do P2 (ou não o dele)")
+	var snap := Snapshot.decode(Snapshot.encode(w2, {}))
+	var e = snap.by_uid.get(t1.uid)
+	check(e != null and e.pid == 1 and e.order == "seguir", "tanque: dono/ordem fora do snapshot")
+	w2.queue_free()
+
+	# Seguir em campo aberto (M1) e Defender
+	var w := _new_world(_idx("m1"))
+	_god(w)
+	var c: Commander = w.commanders[0]
+	for s in w.soldiers.duplicate():
+		w.kill_human(s)
+	var p0 := w.grid.center(4, 10)
+	c.position = w.grid.center(14, 10)
+	var tk := w.spawn_robot(p0, 0, "seguir")
+	var d0 := tk.position.distance_to(c.position)
+	for k in 60 * 5:
+		c.position = w.grid.center(14, 10)
+		c.in_move = Vector2.ZERO
+		w.update(1.0 / 60.0)
+	var d1 := tk.position.distance_to(c.position)
+	check(d1 < d0 * 0.5 and d1 < Bal.TANK.follow_dist * 1.6, "tanque: Seguir não alcançou o comandante (%.0f -> %.0f px)" % [d0, d1])
+	tk.set_order("defender")
+	var anchor := tk.position
+	for k in 60 * 4:
+		c.position = w.grid.center(30, 3)
+		w.update(1.0 / 60.0)
+	check(tk.position.distance_to(anchor) < 24.0, "tanque: Defender saiu da âncora (%.0f px)" % tk.position.distance_to(anchor))
+	# muro com vão de 1 casa entre o tanque e o comandante: segura e avisa
+	var wx := 20
+	for y in w.grid.rows:
+		w.grid.kind[w.grid.idx(wx, y)] = Grid.ROCK if y != 10 else Grid.GROUND
+	w.grid.version += 1
+	tk.position = w.grid.center(16, 10)
+	tk.set_order("seguir")
+	for k in 60 * 6:
+		c.position = w.grid.center(26, 10)
+		w.update(1.0 / 60.0)
+	check(tk.held and tk.position.x < wx * Bal.TILE, "tanque: não segurou diante do vão de 1 casa (held=%s x=%.0f)" % [tk.held, tk.position.x])
+	# teia no caminho: empurra e derruba
+	w.grid.kind[w.grid.idx(wx, 10)] = Grid.WEB
+	w.grid.hp[w.grid.idx(wx, 10)] = Bal.WEB.hp
+	w.grid.max_hp[w.grid.idx(wx, 10)] = Bal.WEB.hp
+	for y in [9, 11]:
+		w.grid.kind[w.grid.idx(wx, y)] = Grid.WEB # abre 3 casas de teia: o tanque cabe depois de derrubar
+		w.grid.hp[w.grid.idx(wx, y)] = Bal.WEB.hp
+		w.grid.max_hp[w.grid.idx(wx, y)] = Bal.WEB.hp
+	w.grid.version += 1
+	tk.held = false
+	var broke := false
+	for k in 60 * 12:
+		c.position = w.grid.center(26, 10)
+		w.update(1.0 / 60.0)
+		if w.grid.kind[w.grid.idx(wx, 10)] != Grid.WEB or w.grid.kind[w.grid.idx(wx, 9)] != Grid.WEB or w.grid.kind[w.grid.idx(wx, 11)] != Grid.WEB:
+			broke = true
+			break
+	check(broke, "tanque: não derrubou a teia que o bloqueava")
+	w.queue_free()
+
+
+## Sentinelas 'D': dormem; não são alvo de soldado em Normal (só em Atacar); acordam por proximidade (à vista),
+## dano (dobrado dormindo), explosão e em cadeia; muro barra o cuspe; o alarme do altar acorda todas.
+func _test_sentinels() -> void:
+	var w := _new_world(_idx("me"))
+	var sens := 0
+	var all_asleep := true
+	for bg in w.bugs:
+		if bg.kind == "sentinel":
+			sens += 1
+			if bg.awake:
+				all_asleep = false
+	check(sens == 12 and all_asleep, "sentinela: Templo com %d (esperado 12, todas dormindo)" % sens)
+	w.queue_free()
+	# granada mata a sentinela dormindo (no Veterano também)
+	var wv := _new_world(_idx("me"), 1, "dificil")
+	var one: Bug = null
+	for bg in wv.bugs:
+		if bg.kind == "sentinel":
+			one = bg
+			break
+	wv._rebuild_hashes()
+	wv.explode(one.position, Bal.GRENADE.radius, Bal.GRENADE.damage, 1.0)
+	check(one.dead, "sentinela: uma granada não matou a sentinela dormindo no Veterano (%.1f PV)" % one.hp)
+	wv.queue_free()
+	# campo aberto (M1), sem soldados: alvo, proximidade, cadeia, dano, muro e cuspe
+	var w3 := _new_world(_idx("m1"))
+	_god(w3)
+	for s in w3.soldiers.duplicate():
+		w3.kill_human(s)
+	for bg in w3.bugs.duplicate():
+		w3.kill_enemy(bg)
+	var c3: Commander = w3.commanders[0]
+	c3.position = w3.grid.center(3, 18)
+	var sa := w3.spawn_bug("sentinel", w3.grid.center(10, 10), 0.0)
+	var sb := w3.spawn_bug("sentinel", w3.grid.center(10, 13), 0.0) # 3 casas: cadeia (Bal.SENTINEL.wake_chain)
+	var sd := w3.spawn_bug("sentinel", w3.grid.center(10, 15), 0.0) # 5 casas de sa, 2 de sb: acorda pela sb
+	var sc := w3.spawn_bug("sentinel", w3.grid.center(30, 3), 0.0) # longe de tudo
+	var sol := w3.spawn_soldier(w3.grid.center(16, 10), 0, 0.0) # 6 casas: não acorda ninguém
+	w3._rebuild_hashes()
+	check(w3.pick_target(sol, 400.0) == null, "sentinela: soldado em Normal mirou a sentinela dormindo")
+	sol.order = "atacar"
+	check(w3.pick_target(sol, 400.0) == sa, "sentinela: soldado em Atacar ignorou a sentinela")
+	w3.kill_human(sol)
+	for k in 20:
+		w3.update(1.0 / 60.0)
+	check(not sa.awake and not sb.awake, "sentinela: acordou com ninguém perto")
+	c3.position = w3.grid.center(13, 10) # 3 casas, à vista
+	for k in 12:
+		c3.position = w3.grid.center(13, 10)
+		w3.update(1.0 / 60.0)
+	check(sa.awake, "sentinela: não acordou com o comandante a 3 casas")
+	for k in 60:
+		c3.position = w3.grid.center(13, 10)
+		w3.update(1.0 / 60.0)
+	check(sb.awake and sd.awake and not sc.awake, "sentinela: cadeia errada (vizinha %s, da vizinha %s, longe %s)" % [sb.awake, sd.awake, sc.awake])
+	var hp0: float = sc.hp
+	w3.damage_enemy(sc, 1.0)
+	check(absf(hp0 - sc.hp - Bal.SENTINEL.sleep_damage) < 0.01 and sc.awake, "sentinela: dano dormindo não dobrou ou não acordou")
+	# muro barra o cuspe
+	w3.grid.kind[w3.grid.idx(12, 10)] = Grid.WALL
+	w3.grid.hp[w3.grid.idx(12, 10)] = 40.0
+	c3.position = w3.grid.center(14, 10)
+	w3._rebuild_hashes()
+	check(sa._sentinel_target() == null, "sentinela: mirou através de um muro")
+	w3.grid.kind[w3.grid.idx(12, 10)] = Grid.GROUND
+	check(sa._sentinel_target() == c3, "sentinela: não mirou o comandante à vista")
+	var n_spit := 0
+	for k in 60 * 2:
+		c3.position = w3.grid.center(14, 10)
+		w3.update(1.0 / 60.0)
+		for pr in w3.projectiles.list:
+			if pr.kind == "spit":
+				n_spit += 1
+	check(n_spit > 0, "sentinela acordada não cuspiu")
+	# rede: tipo e acordada no snapshot
+	var snap := Snapshot.decode(Snapshot.encode(w3, {}))
+	var e = snap.by_uid.get(sa.uid)
+	check(e != null and e.t == Snapshot.T.SENTINEL and e.awake, "sentinela: tipo/acordada fora do snapshot")
+	w3.queue_free()
+
+
+## Sacos de areia: só com settings.sandbags; montar leva build_time parado (andar cancela); recusa com inseto perto;
+## no máximo 9 casas por comandante; insetos roem; o cliente vê os sacos.
+func _test_sandbags() -> void:
+	var w0 := _new_world(_idx("m1"))
+	check(w0.commanders[0].sandbag_kits == 0, "sacos: kits numa missão sem sacos")
+	w0.queue_free()
+	var sim := _new_world(_idx("me"), 1, "normal", 3)
+	sim.present = false
+	sim.recording = true
+	var rep_world := _new_world(_idx("me"), 1, "normal", 3)
+	var rep := Replica.new(rep_world)
+	_god(sim)
+	var c: Commander = sim.commanders[0]
+	check(c.sandbag_kits == Bal.SANDBAG.start_kits, "sacos: começou com %d kits" % c.sandbag_kits)
+	for s in sim.soldiers.duplicate():
+		sim.kill_human(s)
+	for rb in sim.robots.duplicate():
+		sim.kill_human(rb)
+	var spot := sim.grid.center(6, 9) # areia aberta perto da extração
+	c.position = spot
+	c.face = 0.0
+	c.in_build = true
+	sim.update(1.0 / 60.0)
+	check(c.build_t > 0.0, "sacos: a montagem não começou")
+	for k in 60 * 2:
+		c.position = spot
+		c.in_move = Vector2.ZERO
+		sim.update(1.0 / 60.0)
+	check(sim.alive_sandbags(0) == 3 and c.sandbag_kits == Bal.SANDBAG.start_kits - 1, "sacos: %d casas montadas, %d kits" % [sim.alive_sandbags(0), c.sandbag_kits])
+	var one: int = sim.sandbag_cells.keys()[0]
+	check(sim.grid.kind[one] == Grid.WALL and sim.walls.has(one) and sim.walls[one].sandbag, "sacos: casa não virou muro de sacos")
+	rep.push_snapshot(Snapshot.encode(sim))
+	rep.push_events(sim.net_events.duplicate())
+	sim.net_events.clear()
+	rep.catch_up()
+	check(rep_world.walls.has(one) and rep_world.grid.kind[one] == Grid.WALL and rep_world.walls[one].sandbag, "sacos: cliente não viu os sacos")
+	# andar cancela
+	c.face = PI
+	c.in_build = true
+	sim.update(1.0 / 60.0)
+	c.in_move = Vector2(0, 1)
+	sim.update(1.0 / 60.0)
+	check(c.build_t == 0.0, "sacos: andar não cancelou a montagem")
+	c.in_move = Vector2.ZERO
+	# inseto perto: recusa
+	c.position = spot
+	c.face = PI
+	var bug := sim.spawn_bug("bug", spot + Vector2(-60, 20), 0.0)
+	sim._rebuild_hashes()
+	var kits := c.sandbag_kits
+	c.in_build = true
+	sim.update(1.0 / 60.0)
+	check(c.build_t == 0.0 and c.sandbag_kits == kits, "sacos: montou com inseto perto")
+	if bug != null:
+		sim.kill_enemy(bug)
+	# limite de casas por comandante
+	for n in 4:
+		c.sandbag_kits = 3
+		c.position = sim.grid.center(4 + n * 4, 15)
+		c.face = -PI / 2.0
+		c.in_build = true
+		sim.update(1.0 / 60.0)
+		for k in 80:
+			c.in_move = Vector2.ZERO
+			sim.update(1.0 / 60.0)
+	check(sim.alive_sandbags(0) <= Bal.SANDBAG.max_tiles, "sacos: %d casas vivas (máximo %d)" % [sim.alive_sandbags(0), Bal.SANDBAG.max_tiles])
+	# inseto rói
+	var hp0: float = sim.grid.hp[one] if sim.walls.has(one) else 0.0
+	if sim.walls.has(one):
+		sim.damage_wall(one, 999.0)
+		check(not sim.sandbag_cells.has(one) and sim.grid.kind[one] == Grid.GROUND, "sacos: derrubado continua contado")
+	check(hp0 <= Bal.SANDBAG.hp, "sacos: vida acima de %d" % Bal.SANDBAG.hp)
+	# comando de rede leva o pedido
+	var ci := CmdInput.new()
+	ci.build_n = 5
+	var back := CmdInput.decode(ci.encode())
+	check(back.build_n == 5, "sacos: pedido fora do CmdInput")
+	sim.queue_free()
+	rep_world.queue_free()
+
+
+## Cristal no altar 'K' (Templo): pegar soa o alarme (todas as sentinelas acordam), liga after_crystal (hordas mesmo
+## sem ninhos, em ondas com calma), e a vitória pede a espera da nave na zona de 'E' (o relógio para fora dela).
+func _test_crystal_altar() -> void:
+	var w := _new_world(_idx("me"))
+	_god(w)
+	check(w.altar != null and w.crystal != null and w.altar.altar_full(), "altar: cristal não começou no altar")
+	w.debug_kill_nests()
+	for k in 30:
+		w.update(1.0 / 60.0)
+	check(not w._hordes_active(), "altar: hordas ativas antes do alarme sem ninhos")
+	var c: Commander = w.commanders[0]
+	c.position = w.crystal.p
+	w.update(1.0 / 60.0)
+	check(w.crystal.carried and w.crystal_taken_at >= 0.0 and not w.altar.altar_full(), "altar: cristal não foi pego")
+	check(w._hordes_active(), "altar: hordas paradas depois do alarme")
+	for k in 60 * 3:
+		c.position = w.crystal.p if not w.crystal.carried else c.position
+		w.update(1.0 / 60.0)
+	var awake := 0
+	var total := 0
+	for bg in w.bugs:
+		if bg.kind == "sentinel":
+			total += 1
+			if bg.awake:
+				awake += 1
+	check(total > 0 and awake == total, "altar: alarme acordou %d de %d sentinelas" % [awake, total])
+	# ondas: calma depois de `on` segundos
+	var wv: Dictionary = w.settings.hordes.after_crystal.waves
+	var calm_seen := false
+	for k in int(60 * (float(wv.on) + 2.0)):
+		w.update(1.0 / 60.0)
+		if w.waves_calm:
+			calm_seen = true
+			break
+	check(calm_seen, "altar: as ondas não tiveram calma")
+	# extração com espera
+	c.position = w.extraction
+	for k in 60 * 10:
+		c.position = w.extraction
+		w.update(1.0 / 60.0)
+	var wait: float = w.settings.extraction_wait
+	check(w.extract_left > 0.0 and absf(w.extract_left - (wait - 10.0)) < 1.0 and w.outcome == "", "altar: relógio da nave %.1f" % w.extract_left)
+	var left := w.extract_left
+	for k in 60 * 3:
+		c.position = w.extraction + Vector2(0, -200)
+		w.update(1.0 / 60.0)
+	check(absf(w.extract_left - left) < 0.05, "altar: relógio correu com o portador fora da zona")
+	for k in int(60 * (left + 3.0)):
+		c.position = w.extraction
+		w.update(1.0 / 60.0)
+		if w.outcome != "":
+			break
+	check(w.outcome == "victory", "altar: não venceu depois da espera da nave (outcome '%s', %.1f s)" % [w.outcome, w.extract_left])
+	w.queue_free()
+	# Grutas: hordas pelas tocas (bordas quase todas de rocha) sempre acham lugar
+	var wd := _new_world(_idx("md"))
+	for c2 in wd.commanders:
+		c2.position = wd.lz
+	var found := 0
+	for k in 20:
+		if wd._edge_spawn_point("ns") != Vector2.INF:
+			found += 1
+	check(found == 20, "grutas: horda sem lugar nas tocas (%d/20)" % found)
+	wd.queue_free()
+
+
 func _test_marsh() -> void:
 	var w := _new_world(_idx("ma"))
 	check(w.nests.size() == 5 and w.flowers.size() == 7, "brejo: %d ninhos, %d flores" % [w.nests.size(), w.flowers.size()])
@@ -721,6 +1140,119 @@ func _test_mother_mortar_and_brood() -> void:
 
 
 ## Sonda de balanceamento (só com --probe): bots que defendem o gerador (--probe-players=N, padrão 1).
+## Sonda das fases de cristal (retrieve): um bot vai ao coração/altar com o pelotão e o tanque em SEGUIR, pega o
+## cristal e volta à extração (lá monta sacos de areia nas calmarias). Imprime a linha do tempo.
+## -- --test --probe-retrieve=md,me --probe-diff=dificil --probe-seeds=2
+func _probe_retrieve(id: String, dk: String, seed_v: int, players: int = 1) -> void:
+	var w := _new_world(_idx(id), players, dk, seed_v)
+	var nav := FlowField.new(w.grid, Grid.MODE_HUMAN)
+	for c: Commander in w.commanders:
+		w.set_order(c, "seguir")
+	var frames := 60 * 600
+	var last_print := -99.0
+	var face_k := 0
+	for f in frames:
+		var goal := w.extraction
+		if w.crystal == null:
+			for n in w.nests:
+				if n.kind == "heart" and not n.dead:
+					goal = n.position
+		elif not w.crystal.carried:
+			goal = w.crystal.p
+		if f % 20 == 0:
+			nav.compute([goal])
+		for c: Commander in w.commanders:
+			if c.dead:
+				continue
+			var my_goal := goal
+			if w.crystal != null and w.crystal.carried and w.crystal.carrier != c and w.crystal.carrier != null:
+				my_goal = w.crystal.carrier.position
+			var dist := c.position.distance_to(my_goal)
+			var dir := nav.dir_from(c.position) if dist > 40.0 else (my_goal - c.position).normalized() if dist > 6.0 else Vector2.ZERO
+			if my_goal != goal:
+				dir = (my_goal - c.position).normalized() if dist > 70.0 else Vector2.ZERO
+			var stop_at := 50.0 if float(w.settings.get("extraction_wait", 0.0)) > 0.0 else 12.0
+			var near_goal: bool = w.crystal != null and w.crystal.carried and c.position.distance_to(w.extraction) < stop_at
+			if near_goal:
+				dir = Vector2.ZERO
+			# espera o pelotão (quem corre sozinho morre sozinho)
+			var with_me := 0
+			var squad := 0
+			for s in w.soldiers:
+				if not s.dead and s.pid == c.pid:
+					squad += 1
+					if s.position.distance_to(c.position) < 150.0:
+						with_me += 1
+			if with_me < mini(3, squad) and not c.carrying and f % 240 < 150:
+				dir = Vector2.ZERO
+			c.in_move = dir
+			# barra de apoio: reforço com o pelotão pequeno, tanque quando o seu caiu, granadas no templo
+			var my_tank := false
+			for rb in w.robots:
+				if rb.pid == c.pid and not rb.dead:
+					my_tank = true
+			if squad < 3 and w.support_state("squad", c) == "ok":
+				c.in_support = "squad"
+			elif not my_tank and w.support_state("tank", c) == "ok":
+				c.in_support = "tank"
+			elif c.grenades < 2 and w.support_state("grenades", c) == "ok":
+				c.in_support = "grenades"
+			var t = w.pick_target(c, 360.0)
+			c.in_fire = false
+			c.in_strafe = t != null
+			# sentinela dormindo à vista e no alcance da granada: para e joga
+			var sleeper = null
+			for bg in w.bugs:
+				if bg.kind == "sentinel" and not bg.dead and not bg.awake and bg.position.distance_to(c.position) < Bal.GRENADE.throw_dist + 20.0:
+					if w.grid.line_clear(c.position, bg.position, Grid.MODE_SPIT):
+						sleeper = bg
+						break
+			if sleeper != null and c.grenades > 0 and not c.carrying:
+				c.in_move = Vector2.ZERO
+				c.face = (sleeper.position - c.position).angle()
+				c.in_strafe = true
+				c.in_grenade = c.grenade_cd <= 0.0 and c.position.distance_to(sleeper.position) > Bal.SENTINEL.wake_radius * 0.6
+				t = null
+			if t != null and not c.carrying:
+				c.face = (t.position - c.position).angle()
+				c.in_fire = true
+				w.bug_hash.query(t.position, 80.0, w.tmp_b)
+				c.in_grenade = w.tmp_b.size() >= 4 and c.grenade_cd <= 0.0
+			elif dir != Vector2.ZERO:
+				var ahead := w.grid.cell_of(c.position + dir * 24.0)
+				if w.grid.kind[w.grid.idx(ahead.x, ahead.y)] == Grid.WEB and not c.carrying:
+					c.face = dir.angle()
+					c.in_strafe = true
+					c.in_fire = true
+			# na zona, nas calmarias: sacos de areia em volta
+			if near_goal and w.settings.get("sandbags", false) and c.sandbag_kits > 0 and c.build_t <= 0.0 and f % 30 == 0:
+				c.face = [0.0, -PI / 2.0, PI / 2.0, PI][face_k % 4]
+				face_k += 1
+				c.in_build = true
+		w.update(1.0 / 60.0)
+		if w.time - last_print >= 30.0 or w.outcome != "":
+			last_print = w.time
+			var awake := 0
+			var sens := 0
+			for b in w.bugs:
+				if b.kind == "sentinel":
+					sens += 1
+					if b.awake:
+						awake += 1
+			var tank := "-"
+			if not w.robots.is_empty():
+				tank = "%d%%%s" % [roundi(w.robots[0].hp / w.robots[0].max_hp * 100.0), " held" if w.robots[0].held else ""]
+			var c0: Commander = w.commanders[0]
+			print("  %s %s s%d t=%3.0f tropas=%2d insetos=%3d ninhos=%d sent=%d/%d tanque=%s teias=%d sacos=%d P1=%s mérito=%d obj=%s" % [
+				id, dk, seed_v, w.time, w.troops, w.bugs.size(), w.nests.size(), awake, sens, tank, w.webs.size(),
+				w.sandbag_cells.size(), "morto" if c0.dead else str(w.grid.cell_of(c0.position)), w.merit, w.objective_text()])
+		if w.outcome != "":
+			break
+	print("RESULTADO %s %s s%d: %s (%s) em %.0f s, abates %d, tropas perdidas %d" % [id, dk, seed_v, w.outcome,
+		w.outcome_reason, w.time, w.stats.kills, w.stats.troops_lost])
+	w.queue_free()
+
+
 func _probe_defense(id: String, dk: String = "normal", seed_v: int = 21, players: int = 1, kill_at: float = -1.0) -> void:
 	var w := _new_world(_idx(id), players, dk, seed_v)
 	var limit: float = float(w.mission.objective.get("time", 400.0)) + 5.0
@@ -815,7 +1347,7 @@ func _test_cmd_input_roundtrip() -> void:
 	c.order_set_n = 9
 	c.seq = 65534
 	var d := CmdInput.decode(c.encode())
-	check(c.encode().size() == CmdInput.SIZE and CmdInput.SIZE == 10, "CmdInput não tem 10 bytes")
+	check(c.encode().size() == CmdInput.SIZE and CmdInput.SIZE == 11, "CmdInput não tem 11 bytes")
 	check(d.seq == 65534, "CmdInput: número de sequência não sobreviveu")
 	check(CmdInput.seq_newer(1, 65534) and not CmdInput.seq_newer(65534, 1) and not CmdInput.seq_newer(5, 5),
 		"CmdInput: comparação cíclica de sequência errada")
@@ -1230,6 +1762,60 @@ func _test_visuals() -> void:
 
 
 ## Mundo-fantasma simula e grava; mundo-réplica só recebe snapshots + eventos (como um cliente).
+## Réplica das fases de cristal: tanque (dono e ordem), sentinelas (acordadas), teias e sacos de areia chegam ao cliente.
+func _test_loopback_caves() -> void:
+	var sim := _new_world(_idx("me"), 2, "normal", 12)
+	sim.present = false
+	sim.recording = true
+	var rep_world := _new_world(_idx("me"), 2, "normal", 12)
+	var rep := Replica.new(rep_world)
+	check(rep.nodes.size() == _count_ents(sim), "réplica (templo): uids iniciais diferem (%d x %d)" % [rep.nodes.size(), _count_ents(sim)])
+	_god(sim)
+	var c: Commander = sim.commanders[0]
+	sim.set_order(c, "seguir")
+	for f in 60 * 12:
+		_bot(sim)
+		if f == 60:
+			sim.wake_sentinels(sim.altar.position, 9999.0, 0.0)
+		if f == 120:
+			c.in_move = Vector2.ZERO
+			c.position = sim.grid.center(6, 9)
+			c.face = 0.0
+			c.in_build = true
+		if f > 120 and f < 220:
+			c.in_move = Vector2.ZERO
+			c.in_fire = false
+			c.position = sim.grid.center(6, 9)
+		sim.update(1.0 / 60.0)
+		if f % 2 == 0:
+			rep.push_snapshot(Snapshot.encode(sim))
+			rep.push_events(sim.net_events.duplicate())
+			sim.net_events.clear()
+		rep.render(1.0 / 60.0)
+	rep.push_snapshot(Snapshot.encode(sim))
+	rep.push_events(sim.net_events.duplicate())
+	rep.catch_up()
+	check(sim.sandbag_cells.size() > 0 and rep_world.sandbag_cells.size() == sim.sandbag_cells.size(),
+		"réplica (templo): sacos %d no host, %d no cliente" % [sim.sandbag_cells.size(), rep_world.sandbag_cells.size()])
+	check(rep_world.webs.size() == sim.webs.size(), "réplica (templo): teias %d x %d" % [rep_world.webs.size(), sim.webs.size()])
+	var tanks_ok := rep_world.robots.size() == sim.robots.size()
+	for rb in sim.robots:
+		var rr = rep.nodes.get(rb.uid)
+		if rr == null or rr.pid != rb.pid or rr.order != rb.order:
+			tanks_ok = false
+	check(tanks_ok, "réplica (templo): tanques com dono/ordem diferentes")
+	var awake_ok := true
+	for b in sim.bugs:
+		if b.kind == "sentinel":
+			var rb2 = rep.nodes.get(b.uid)
+			if rb2 == null or rb2.awake != b.awake:
+				awake_ok = false
+	check(awake_ok, "réplica (templo): sentinela acordada não chegou")
+	check(rep_world.commanders[0].sandbag_kits == c.sandbag_kits, "réplica (templo): kits do comandante")
+	sim.queue_free()
+	rep_world.queue_free()
+
+
 func _test_loopback_replica() -> void:
 	var seed_v := 77
 	var sim := World.new()

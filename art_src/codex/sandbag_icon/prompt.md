@@ -1,0 +1,3 @@
+Create ONE image, 1024x1024, saved as sandbag_icon.png. Background: flat solid pure magenta #FF00FF everywhere around the icon (no gradient).
+Late-1990s PC real-time-tactics pixel art: crisp hand-placed pixels, no anti-aliasing, 1-pixel dark outline around each sprite, limited warm saturated palette, light from the top-left. Original designs only. No text, no letters, no logos, no UI, no watermark, no drop shadow on the background.
+A single bold HUD icon, centered, about 760 px wide: a short low wall of 3 stacked military sandbags (two below, one on top), canvas color olive-tan (#B89A62, #8E7444, #6C8A3C straps), with a small folding entrenching shovel leaning on the right side. Thick readable silhouette that still reads at 32 px, chunky shapes, strong outline.

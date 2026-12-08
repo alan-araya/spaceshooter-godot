@@ -1,6 +1,7 @@
 class_name FieldManual
 extends Control
-## MANUAL DE CAMPO — tutorial ilustrado em páginas: missão, controles, jogo em grupo, inimigos e apoio.
+## MANUAL DE CAMPO — tutorial ilustrado em páginas: missão, controles, jogo em grupo, inimigos, apoio e as
+## novidades das cavernas e templos (sentinela, teia, tanque com ordens, sacos de areia).
 ## Abre sozinho antes da primeira partida da missão 1 e pelo botão MANUAL DE CAMPO do menu.
 ## Ícones = os próprios sprites do jogo ampliados (batem com o que aparece na partida);
 ## ilustrações em assets/ui/ (geradas no Codex, processadas por tools/process_art.py tutorial).
@@ -9,7 +10,7 @@ signal closed
 
 const W := 1140.0
 const H := 600.0
-const PAGES := ["MANUAL_PAGE_1", "MANUAL_PAGE_2", "MANUAL_PAGE_3", "MANUAL_PAGE_4", "MANUAL_PAGE_5"] # chaves de i18n
+const PAGES := ["MANUAL_PAGE_1", "MANUAL_PAGE_2", "MANUAL_PAGE_3", "MANUAL_PAGE_4", "MANUAL_PAGE_5", "MANUAL_PAGE_6"] # chaves de i18n
 
 var page := 0
 var finish_label := ""
@@ -137,6 +138,8 @@ func _show() -> void:
 			_page_enemies()
 		4:
 			_page_support()
+		5:
+			_page_caves()
 
 
 # =============================================================================
@@ -288,6 +291,36 @@ func _page_support() -> void:
 	var t2 := _column(Rect2(half + 24, 254, half, 170))
 	_point(t2, L.t("MANUAL_ANEL_VERMELHO_NA_BORDA"), L.t("MANUAL_HORDA_CHEGANDO_POR_ALI"))
 	_point(t2, L.t("MANUAL_REVER_ESTE_MANUAL"), L.t("MANUAL_ELE_FICA_NO_MENU"))
+
+
+## Cavernas e templos: o que muda nas fases de cristal.
+func _page_caves() -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size = Vector2(W - 52, 420)
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	_body.add_child(grid)
+	_enemy(grid, "sentinel", [0, 1], 1, Color.WHITE, L.t("MANUAL_SENTINEL"), L.t("MANUAL_SENTINEL_TEXT"), L.t("MANUAL_SENTINEL_ATTACK"))
+	_enemy(grid, "web", [0, 1, 2], 2, Color.WHITE, L.t("MANUAL_WEB"), L.t("MANUAL_WEB_TEXT"), L.t("MANUAL_WEB_ATTACK"))
+	_enemy(grid, "robot", [0], 1, Color.WHITE, L.t("MANUAL_TANK"), L.t("MANUAL_TANK_TEXT"), L.t("MANUAL_TANK_ATTACK"))
+	var card := _card(grid, Vector2(540, 200))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	card.add_child(h)
+	var icon := TextureRect.new()
+	icon.texture = load("res://assets/ui/sandbag_icon.png")
+	icon.custom_minimum_size = Vector2(112, 112)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	h.add_child(icon)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	v.add_child(UiKit.label(L.t("MANUAL_SANDBAGS"), 18, Color("ff9fdc")))
+	v.add_child(_wrap(L.t("MANUAL_SANDBAGS_TEXT"), 14))
+	card.add_child(_wrap(L.t("MANUAL_SANDBAGS_ATTACK"), 13, Color("ffb36b")))
 
 
 # =============================================================================
@@ -457,7 +490,7 @@ func _sprite_icon(sheet: String, frame: int, scale_k: float, tint: Color) -> Tex
 
 
 func _enemy(grid: GridContainer, sheet: String, frames: Array, fps: float, tint: Color, name_txt: String, text: String, attack: String) -> void:
-	var card := _card(grid, Vector2(354, 200))
+	var card := _card(grid, Vector2(354 if grid.columns >= 3 else 540, 200))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	card.add_child(h)

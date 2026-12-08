@@ -14,10 +14,13 @@ extends RefCounted
 ##  #  rocha / platô             E  ponto de extração   T  metralhadora de ponto
 ##  ^  formação alienígena       1 reforço  2 ataque aéreo  3 blindado
 ##  ~  ácido (tiros passam)      4 lança-chamas  5 plasma  6 granadas
-##  =  muro destrutível
-##  +  portão (humanos passam, insetos derrubam)
+##  =  muro destrutível           D  sentinela (aranha dormente que cospe; Bal.SENTINEL)
+##  +  portão (humanos passam,    R  tanque aliado que já começa em campo (em Seguir, um por comandante)
+##     insetos derrubam)          K  cristal num altar (retrieve sem coração; pegar soa o alarme)
+##  w  teia (humanos e o tanque não passam, insetos sim; tiros param nela e a ferem; Bal.WEB)
 ##
-## OBJETIVOS: eliminate | nests | switches | survive (tempo) | hold (cota de abates) | retrieve | tutorial (TUTORIAL)
+## OBJETIVOS: eliminate | nests | switches | survive (tempo) | hold (cota de abates) | tutorial (TUTORIAL)
+##   | retrieve (matar o coração 'H' ou pegar o cristal do altar 'K' e levá-lo até 'E')
 ##   | escort (levar o gerador 'G' pela estrada ':' até 'E'; Bal.CONVOY. Barricadas '=' na estrada seguram o comboio)
 ## A ordem de LIST é a ordem da campanha; o progresso salvo usa o id (Game.completed), não o índice.
 ## settings.bloom_rate: multiplica a velocidade de abertura das flores (0.5 = abrem na metade do ritmo).
@@ -37,6 +40,12 @@ extends RefCounted
 ##   (frequência desde o início, crescimento por minuto e menor intervalo). Ausente = 1.
 ## settings.ease = { dificil = 0.85 }: alivia a dificuldade inteira da missão naquele nível: multiplica o ritmo
 ##   de nascimento (ninhos, hordas, matriarcas, cota de abates) e a escalada, e espaça as emboscadas. Ausente = 1.
+## settings.hordes.after_crystal = { ...campos de hordes }: quando o cristal é pego, estes valores substituem os de
+##   hordes (start conta a partir dali) e as hordas seguem até a extração. after_crystal.waves = { on, off }: ondas
+##   de `on` s com `off` s de calma entre elas.
+## settings.webs_regrow: teia derrubada volta depois de N s, se não houver humano a 3 casas.
+## settings.sandbags: libera os sacos de areia (tecla própria; Bal.SANDBAG).
+## settings.extraction_wait: com o cristal na zona de 'E', a nave chega em N s (o portador espera na zona).
 
 const LIST := [
 	{
@@ -261,6 +270,47 @@ const LIST := [
 		],
 	},
 	{
+		id = "md", name = "MD_NAME", theme = "cave", ambience = "cave",
+		briefing = [
+			"MD_BRIEF_1",
+			"MD_BRIEF_2",
+			"MD_BRIEF_3",
+			"MD_BRIEF_4",
+		],
+		objective = { type = "retrieve", text = "MD_OBJ" },
+		# labirinto de corredores de 2 casas (o tanque passa) e vãos de 1 (só infantaria), fechados por teias 'w'
+		settings = { max_flowers = 2, ambush = true, pickup_interval = 0.9, nest_rate = 0.9, troops_bonus = 3,
+			webs_regrow = 45.0, # teia derrubada volta em 45 s sem humano a 3 casas: pesa na volta com o cristal
+			# só pelas duas tocas (norte e sul) até o cristal; depois, também pela boca da caverna
+			hordes = { start = 30.0, interval = 12.0, size_min = 3, size_max = 5, edges = "ns", mother_chance = 0.03,
+				after_crystal = { start = 0.0, interval = 6.0, min_interval = 2.0, size_min = 3, size_max = 5,
+					groups = 2, edges = "nsw", growth = 0.25, mother_chance = 0.05 } },
+			# vem antes da Fortaleza: hordas um pouco mais leves que o padrão (sonda de 2026-12-08: o bot fica no nível da M6)
+			pressure = { facil = 0.75, normal = 0.9, dificil = 1.1 } },
+		map = [
+			"#########################..#############",
+			"#^....#...........#...^...^............#",
+			"#...,.#.........,.#....................#",
+			"#..#..#..####..#..#..#..N..##########..#",
+			"#.....#...,.#ww#.....#...........,.....#",
+			"#.....#...6.#..#.....#.3...............#",
+			"#..#..#ww####..################w#####ww#",
+			".........#...^..fF#w..........#.......^#",
+			"..s..s...#..,...Nf#w..........#........#",
+			"......####..#.....#..##########^.......#",
+			"...C..#.......~~4.#.....#...5.#....H...#",
+			".....s#.......~~..#.....#.....#........#",
+			".E....#..####..#..####..#..####.....,..#",
+			"...R......w.#..#....,......#,.w..N.....#",
+			"....s.....w.#..#...........#..w.......^#",
+			"#..##########..#..####.....#..#######ww#",
+			"#.......,......#........N..#~~....fFf..#",
+			"#^.............#....1.^...^#.......f...#",
+			"#########################..#############",
+			"#########################..#############",
+		],
+	},
+	{
 		id = "m5", name = "M5_NAME", theme = "desert", ambience = "dusk",
 		briefing = [
 			"M5_BRIEF_1",
@@ -300,6 +350,47 @@ const LIST := [
 		],
 	},
 	{
+		id = "me", name = "ME_NAME", theme = "temple", ambience = "night",
+		briefing = [
+			"ME_BRIEF_1",
+			"ME_BRIEF_2",
+			"ME_BRIEF_3",
+			"ME_BRIEF_4",
+			"ME_BRIEF_5",
+		],
+		objective = { type = "retrieve", text = "ME_OBJ" }, # 'K': cristal no altar, sem coração
+		settings = { max_flowers = 2, ambush = false, pickup_interval = 0.85, troops_bonus = 4,
+			sandbags = true, # libera os sacos de areia montáveis (daqui até o fim da campanha)
+			extraction_wait = 40.0, # a nave chega 40 s depois de o cristal entrar na zona de 'E'
+			hordes = { start = 40.0, interval = 16.0, size_min = 2, size_max = 4, edges = "nw", mother_chance = 0.0,
+				after_crystal = { start = 0.0, interval = 4.0, min_interval = 1.6, size_min = 2, size_max = 4,
+					groups = 2, edges = "nsw", growth = 0.25, mother_chance = 0.05,
+					waves = { on = 20.0, off = 12.0 } } }, # ondas com pausa: a calma é a hora dos sacos de areia
+			pressure = { facil = 0.8, dificil = 1.2 } },
+		map = [
+			"^^^.....................................",
+			"^^^.......##..N...######################",
+			"......R...##......#___D___##############",
+			"..s.C.xx.........._____________w___#####",
+			".....s.........,,.#__#___#__######_____#",
+			"...s..s...........#_________######_D___#",
+			"...##...6..fxx....#D________######_____#",
+			"...##.....fFf.....#__#___#__#D##D#_____#",
+			"...........f......#_________w________D_#",
+			".....,,...........__5_______w________^_#",
+			"......:,::::::::::__________w_______K^_#",
+			"......:...........__________w________^_#",
+			"...:::...x...##...#_________w________D_#",
+			"...:.........##.4.#__#___#__#D##D#_____#",
+			"...:...1..........#D________######_____#",
+			"...:.x.....,,.....#_________######_D___#",
+			"...E..........xx..#__#___#__######_____#",
+			"........##........#_____D______w___#####",
+			"........##..N..^^^######################",
+			"...............^^^......................",
+		],
+	},
+	{
 		id = "m6", name = "M6_NAME", theme = "hive", ambience = "hive",
 		briefing = [
 			"M6_BRIEF_1",
@@ -309,6 +400,7 @@ const LIST := [
 		],
 		objective = { type = "retrieve", text = "M6_OBJ" },
 		settings = { max_flowers = 4, ambush = true, pickup_interval = 0.8, nest_rate = 1.2,
+			sandbags = true, # liberados no Templo das Sentinelas
 			ease = { dificil = 0.85 } }, # Veterano 15% mais leve (playtest 2026-12-07)
 		map = [
 			"########################################",
@@ -385,7 +477,7 @@ static func validate(m: Dictionary) -> Array:
 	var amb: String = m.get("ambience", "day")
 	if not Ambience.PRESETS.has(amb):
 		errors.append("%s: ambience desconhecido '%s'" % [m.id, amb])
-	var allowed := ".,:_fx#^~=+CsbMNHFSGET123456"
+	var allowed := ".,:_fx#^~=+CsbMNHFSGET123456wDRK"
 	var map: Array = m.map
 	if map.size() != Bal.ROWS:
 		errors.append("%s: %d linhas (esperado %d)" % [m.id, map.size(), Bal.ROWS])
@@ -414,8 +506,10 @@ static func validate(m: Dictionary) -> Array:
 			errors.append("%s: objetivo 'escort' precisa de 1 'G' e 1 'E'" % m.id)
 		elif road_path(map).is_empty():
 			errors.append("%s: estrada ':' não liga 'G' a 'E'" % m.id)
-	if t == "retrieve" and (joined.count("H") != 1 or joined.count("E") != 1):
-		errors.append("%s: objetivo 'retrieve' precisa de 1 'H' e 1 'E'" % m.id)
+	if t == "retrieve" and (joined.count("H") + joined.count("K") != 1 or joined.count("E") != 1):
+		errors.append("%s: objetivo 'retrieve' precisa de 1 'E' e exatamente 1 'H' ou 1 'K'" % m.id)
+	if joined.count("R") > 1:
+		errors.append("%s: no máximo 1 'R' (o tanque inicial)" % m.id)
 	var s: Dictionary = m.get("settings", {})
 	if s.has("hordes"):
 		var hz: Dictionary = s.hordes

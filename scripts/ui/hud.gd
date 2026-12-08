@@ -86,6 +86,13 @@ func _draw() -> void:
 			_draw_grenade(r.position + Vector2(38 + gi * 9, 26))
 		if c.grenades == 0:
 			_text(r.position + Vector2(34, 32), L.t("HUD_NO_GRENADES"), 10, UiKit.DIM)
+		# sacos de areia: um saquinho por kit, depois das granadas (só nas missões que os liberam)
+		if world.settings.get("sandbags", false):
+			var kx := r.position.x + 38.0 + maxi(c.grenades, 5) * 9.0 + 4.0
+			for ki in int(Bal.SANDBAG.max_kits):
+				var have: bool = ki < c.sandbag_kits
+				draw_texture_rect(_kit_tex(), Rect2(kx + ki * 12.0, r.position.y + 20.0, 11.0, 11.0), false,
+					Color.WHITE if have else Color(1, 1, 1, 0.18))
 		var olabel := L.t(Bal.ORDER_LABELS[c.order]).to_upper()
 		var ow := _font.get_string_size(olabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_text(Vector2(r.end.x - 8 - ow, r.position.y + 32), olabel, 12, col)
@@ -212,6 +219,15 @@ func _text(p: Vector2, s: String, fsize: int, col: Color) -> void:
 
 
 ## Granada pequena (ícone de HUD, desenhada em pixels).
+var _kit: Texture2D
+
+
+func _kit_tex() -> Texture2D:
+	if _kit == null:
+		_kit = load("res://assets/ui/sandbag_kit.png")
+	return _kit
+
+
 func _draw_grenade(p: Vector2) -> void:
 	var o := Color(0.08, 0.06, 0.07)
 	draw_rect(Rect2(p + Vector2(-3, -3), Vector2(7, 9)), o)

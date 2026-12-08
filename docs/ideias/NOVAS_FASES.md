@@ -19,7 +19,9 @@ Nenhuma repete as 6 atuais: a A é a primeira missão com o tipo `nests` (hoje e
 o usa) e gira em torno de flores; a B é a primeira em que a defesa **anda**; a C é a primeira defesa com **três
 pontos** em vez de um gerador.
 
-Coordenadas no texto são `(coluna, linha)`, contando de 0 a partir do canto superior esquerdo.
+Coordenadas no texto são `(coluna, linha)`, contando de 0 a partir do canto superior esquerdo. As imagens das plantas
+(`img/`) usam os sprites do jogo, têm régua de coordenadas, rótulos numerados e setas vermelhas nas bordas de onde vêm
+as hordas. Elas saem dos blocos ASCII: depois de mudar um mapa, rode `python -I docs/ideias/render_plans.py .`.
 
 Proposta de campanha com as três (detalhes no fim de cada fase):
 
@@ -46,6 +48,10 @@ noite (C) e o interior da colmeia (M6).
   Destrua os cinco ninhos antes que a colmeia tenha rainhas demais."
 
 ### 2. Planta baixa
+
+![Planta da Fase A, Brejo das Rainhas](img/fase_a_brejo_das_rainhas.png)
+
+Mapa no formato de `missions.gd` (é o que vai para o código; a imagem acima é gerada dele):
 
 ```
 ~~~~~~~..........................~~~~~~~
@@ -151,6 +157,10 @@ Dificuldade esperada: um pouco acima da M1, abaixo da M2.
   estrada.
 
 ### 2. Planta baixa
+
+![Planta da Fase B, Travessia Rubra](img/fase_b_travessia_rubra.png)
+
+Mapa no formato de `missions.gd` (é o que vai para o código; a imagem acima é gerada dele):
 
 ```
 ########....#######...####...###########
@@ -302,6 +312,10 @@ night = {
   transmissão leva três minutos e o enxame sabe onde estão os cabos.
 
 ### 2. Planta baixa
+
+![Planta da Fase C, Vigília das Antenas](img/fase_c_vigilia_das_antenas.png)
+
+Mapa no formato de `missions.gd` (é o que vai para o código; a imagem acima é gerada dele):
 
 ```
 ###...............####...............###

@@ -127,6 +127,17 @@ func _fire_events() -> void:
 				w.decal_layer.add_corpse(args[0], args[1], args[2], args[3])
 			"wall":
 				_wall(int(args[0]), int(args[1]))
+			"web": # teia que voltou a crescer (settings.webs_regrow)
+				var wi := int(args[0])
+				if not w.webs.has(wi):
+					w.grid.kind[wi] = Grid.WEB
+					w.grid.hp[wi] = Bal.WEB.hp
+					w.grid.max_hp[wi] = Bal.WEB.hp
+					w._add_web(wi)
+			"sandbag": # sacos de areia montados por um comandante
+				for si in args[0]:
+					if not w.walls.has(int(si)):
+						w.add_sandbag(int(si), int(args[1]))
 
 
 func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -> void:
@@ -171,6 +182,8 @@ func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -
 		c.ammo = r0.ammo
 		c.grenades = r0.grenades
 		c.order = r0.order
+		c.sandbag_kits = r0.kits
+		c.build_t = r0.build
 
 	# entidades: cria, atualiza (interpolando) e remove por uid
 	var nxt: Dictionary = s1.by_uid
@@ -250,9 +263,17 @@ func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -
 	w.atmo.update(dt)
 
 
-## Evento "wall": nível de vida de um muro mudou no host (-1 = caiu).
+## Evento "wall": nível de vida de um muro ou teia mudou no host (-1 = caiu).
 func _wall(cell: int, level: int) -> void:
 	var w := world
+	if w.webs.has(cell):
+		if level < 0:
+			w.grid.kind[cell] = Grid.GROUND
+			w.webs[cell].queue_free()
+			w.webs.erase(cell)
+		else:
+			w.grid.hp[cell] = float(level) / World.WALL_LEVELS * w.grid.max_hp[cell]
+		return
 	if not w.walls.has(cell):
 		return
 	if level < 0:
@@ -261,6 +282,7 @@ func _wall(cell: int, level: int) -> void:
 		w.walls[cell].queue_free()
 		w.walls.erase(cell)
 		w.walls_version += 1
+		w.sandbag_cells.erase(cell)
 	else:
 		w.grid.hp[cell] = float(level) / World.WALL_LEVELS * w.grid.max_hp[cell]
 
@@ -275,9 +297,9 @@ func _create(e: Dictionary):
 			n = s
 		Snapshot.T.ROBOT:
 			var r := Robot.new()
-			r.setup(w, e.p)
+			r.setup(w, e.p, e.pid, e.order)
 			n = r
-		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER:
+		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER, Snapshot.T.SENTINEL:
 			var b := Bug.new()
 			b.setup(w, Snapshot.KIND_OF[e.t], e.p, 0.0)
 			n = b
@@ -323,7 +345,12 @@ func _apply_ent(n, e: Dictionary, f: float, dt: float) -> void:
 			n.turret = e.turret
 			n.flash = 0.1 if e.flash else 0.0
 			n.hp = e.hp * n.max_hp
-		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER:
+			n.order = e.order
+			n.held = e.held
+			if n.pid != e.pid: # o tanque mudou de dono (jogador saiu)
+				n.pid = e.pid
+				n.paint()
+		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER, Snapshot.T.SENTINEL:
 			n.face = f
 			n.moving = e.moving
 			n.walk_t = e.walk
@@ -332,6 +359,7 @@ func _apply_ent(n, e: Dictionary, f: float, dt: float) -> void:
 			n.flash = 0.1 if e.flash else 0.0
 			n.frenzy = e.frenzy
 			n.charge_t = 0.2 if e.charge else 0.0
+			n.awake = e.awake
 			n.hp = e.hp * n.max_hp
 			if n.spitter != e.spitter:
 				n.spitter = e.spitter
