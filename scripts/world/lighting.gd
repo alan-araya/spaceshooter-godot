@@ -235,6 +235,9 @@ func _update_fixed() -> void:
 		var ph: float = f.ph
 		match f.kind:
 			"generator":
+				if on: # o comboio anda: a luz vai junto
+					f.l.position = o.position + Vector2(0, 8)
+					f.hpos = o.position + Vector2(0, -25)
 				e *= gl * (0.82 + 0.18 * sin(t * 4.0))
 				if on and o.hp < o.max_hp * 0.35:
 					e *= 0.55 + 0.45 * absf(sin(t * 17.0)) # falhando

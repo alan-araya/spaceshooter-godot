@@ -175,6 +175,45 @@ func _draw_shadows() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Escolta: setas âmbar no trecho de estrada que falta (a trilha do cânion quase não aparece no chão) e um
+## anel nas barricadas que ainda seguram o caminho. Só lê o estado do comboio.
+func _draw_convoy_route() -> void:
+	var path: Array = world.convoy_path
+	var g = world.generator
+	if path.is_empty() or g == null or g.dead or world.convoy_state == "arrived":
+		return
+	var pts: Array = [g.position]
+	for i in range(world.convoy_i, path.size()):
+		pts.append(path[i])
+	var spacing := 26.0
+	var phase := fmod(world.time * 18.0, spacing) # setas andando para a frente
+	var carry := spacing - phase
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var seg := a.distance_to(b)
+		if seg <= 0.0:
+			continue
+		var dir := (b - a) / seg
+		var d := carry
+		while d < seg:
+			var p := a + dir * d
+			if p.distance_to(g.position) > 34.0:
+				var side := dir.orthogonal() * 5.0
+				var tip := p + dir * 6.0
+				var back := p - dir * 4.0
+				draw_colored_polygon(PackedVector2Array([tip + dir * 1.5, back + side * 1.3 - dir, back - side * 1.3 - dir]),
+					Color(0.1, 0.05, 0.0, 0.45))
+				draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), Color(1.0, 0.82, 0.32, 0.85))
+			d += spacing
+		carry = d - seg
+	for i in range(world.convoy_i, world.convoy_cells.size()):
+		var c: Vector2i = world.convoy_cells[i]
+		var k := world.grid.kind[world.grid.idx(c.x, c.y)]
+		if k == Grid.WALL or k == Grid.GATE:
+			draw_arc(path[i], 20.0 + sin(world.time * 5.0) * 2.0, 0.0, TAU, 24, Color(1.0, 0.45, 0.25, 0.7), 2.0)
+
+
 ## Vida do comandante nos pés: um segmento por ponto de vida, pequeno e discreto (verde, âmbar, vermelho).
 func _feet_hp(c: Vector2, hp: float, max_hp: float) -> void:
 	var n := maxi(1, roundi(max_hp))
@@ -192,6 +231,7 @@ func _feet_hp(c: Vector2, hp: float, max_hp: float) -> void:
 
 func _draw_overlay() -> void:
 	var font := ThemeDB.fallback_font
+	_draw_convoy_route()
 	# marcadores dos comandantes
 	for c in world.commanders:
 		var col: Color = Bal.PLAYER_COLORS[c.pid]

@@ -31,6 +31,9 @@ func run(m: Node) -> void:
 	_test_support_bar()
 	_test_tutorial()
 	_test_veteran_ease()
+	_test_marsh()
+	_test_convoy()
+	_test_progress_migration()
 	_test_audio_buses()
 	_test_continue_squad()
 	_test_team_uniform()
@@ -66,6 +69,11 @@ func run(m: Node) -> void:
 	for f in failures:
 		print("FALHA: ", f)
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+func _main_args() -> Dictionary:
+	var m = get_parent()
+	return m.args if m != null and "args" in m else {}
 
 
 func check(cond: bool, msg: String) -> void:
@@ -184,7 +192,7 @@ func _test_pickups() -> void:
 
 
 func _test_flower_to_mother() -> void:
-	var w := _new_world(1)
+	var w := _new_world(_idx("m2"))
 	var f = null
 	for fl in w.flowers:
 		f = fl
@@ -208,7 +216,7 @@ func _test_flower_to_mother() -> void:
 
 
 func _test_retrieve() -> void:
-	var w := _new_world(5)
+	var w := _new_world(_idx("m6"))
 	w.debug_kill_nests()
 	w.update(1.0 / 60.0)
 	check(w.crystal != null, "coração destruído não liberou cristal")
@@ -426,6 +434,116 @@ func _test_tutorial() -> void:
 	w.queue_free()
 
 
+## Brejo das Rainhas: 5 ninhos, 7 flores que abrem no dobro do tempo (bloom_rate 0.5), objetivo só os ninhos.
+func _test_marsh() -> void:
+	var w := _new_world(_idx("ma"))
+	check(w.nests.size() == 5 and w.flowers.size() == 7, "brejo: %d ninhos, %d flores" % [w.nests.size(), w.flowers.size()])
+	var slow := true
+	for f in w.flowers:
+		if f.grow < Bal.FLOWER.initial_bloom * 0.8 / 0.5 - 0.01:
+			slow = false
+	check(slow, "brejo: flores abrindo no ritmo normal (bloom_rate ignorado)")
+	w.debug_kill_nests()
+	w.update(1.0 / 60.0)
+	check(w.outcome == "victory", "brejo: sem ninhos deveria vencer mesmo com insetos vivos (outcome '%s')" % w.outcome)
+	w.queue_free()
+
+
+## Travessia Rubra (escort): estrada G→E, anda só com escolta, para diante de barricada e a empurra,
+## explosões quebram muros só nesta missão, posição do gerador vai no snapshot e chegar a E vence.
+func _test_convoy() -> void:
+	var m := Missions.get_mission(_idx("mb"))
+	var road := Missions.road_path(m.map)
+	check(road.size() > 20, "comboio: estrada curta demais (%d)" % road.size())
+	var w := _new_world(_idx("mb"))
+	_god(w)
+	var g := w.generator
+	var c: Commander = w.commanders[0]
+	check(g != null and w.convoy_path.size() == road.size(), "comboio: gerador ou estrada faltando")
+	if g == null:
+		w.queue_free()
+		return
+	for s in w.soldiers.duplicate():
+		w.kill_human(s)
+	w.troops = 40
+	# sem escolta: parado
+	c.position = Vector2(40, 600)
+	var p0 := g.position
+	_run(w, 1.0, false)
+	check(g.position == p0 and w.convoy_state == "no_escort", "comboio andou sem escolta (%s)" % w.convoy_state)
+	# com escolta: anda
+	for k in 120:
+		c.position = g.position + Vector2(0, 40)
+		w.update(1.0 / 60.0)
+	check(g.position.distance_to(p0) > 30.0, "comboio não andou com escolta")
+	var prog := w.convoy_progress()
+	check(prog > 0.0 and prog < 1.0, "comboio: progresso %.2f" % prog)
+	# barricada: leva até a casa antes do primeiro '='
+	var wi := -1
+	for i in road.size():
+		if w.grid.kind[w.grid.idx(road[i].x, road[i].y)] == Grid.WALL:
+			wi = i
+			break
+	check(wi > 0, "comboio: estrada sem barricada")
+	if wi > 0:
+		w.convoy_i = wi
+		g.position = w.convoy_path[wi - 1]
+		var wc: Vector2i = road[wi]
+		var widx := w.grid.idx(wc.x, wc.y)
+		var hp0: float = w.grid.hp[widx]
+		for k in 60:
+			c.position = g.position + Vector2(0, 40)
+			w.update(1.0 / 60.0)
+		check(w.convoy_state == "wall" and w.grid.hp[widx] < hp0, "comboio não empurrou a barricada (%s)" % w.convoy_state)
+		check(g.position.distance_to(w.convoy_path[wi - 1]) < 1.0, "comboio atravessou a barricada")
+		# granada derruba (explosives_break_walls)
+		var hp1: float = w.grid.hp[widx]
+		w.explode(w.grid.center(wc.x, wc.y), Bal.GRENADE.radius, Bal.GRENADE.damage, 1.0)
+		check(w.grid.hp[widx] < hp1 - Bal.GRENADE.damage, "granada não feriu a barricada do comboio")
+	# rede: posição do gerador no snapshot
+	var snap := Snapshot.decode(Snapshot.encode(w, {}))
+	check(snap.gen != null and snap.gen.p.distance_to(g.position) <= 0.5, "snapshot sem a posição do comboio")
+	# chegada
+	w.convoy_i = road.size() - 1
+	g.position = w.convoy_path[road.size() - 2]
+	for k in 200:
+		c.position = g.position + Vector2(0, 40)
+		w.update(1.0 / 60.0)
+		if w.outcome != "":
+			break
+	check(w.outcome == "victory", "comboio chegou e a missão não terminou (outcome '%s', %s)" % [w.outcome, w.convoy_state])
+	w.queue_free()
+	# em outra missão as explosões não ferem muros (a muralha do jogador)
+	var w3 := _new_world(_idx("m3"))
+	var any_wall: int = w3.walls.keys()[0]
+	var cx := any_wall % w3.grid.cols
+	var cy := any_wall / w3.grid.cols
+	var hp3: float = w3.grid.hp[any_wall]
+	w3.explode(w3.grid.center(cx, cy), Bal.GRENADE.radius, Bal.GRENADE.damage, 1.0)
+	check(w3.grid.hp[any_wall] == hp3, "explosão feriu muro numa missão sem explosives_break_walls")
+	w3.queue_free()
+
+
+## Progresso salvo por id; saves antigos (índice na ordem de 6 missões) são convertidos e as missões novas abrem
+## para quem já passou da anterior.
+func _test_progress_migration() -> void:
+	var keep_c: Dictionary = Game.completed.duplicate()
+	var keep_u: Dictionary = Game.unlocked_ids.duplicate()
+	var cfg := ConfigFile.new()
+	cfg.set_value("progress", "completed", { 0: true, 1: true, 2: true }) # m1, m2, m3 no formato antigo
+	cfg.set_value("progress", "unlocked", 4)
+	Game.load_progress(cfg)
+	check(Game.is_completed(_idx("m3")) and not Game.is_completed(_idx("ma")), "migração: concluídas erradas")
+	check(Game.is_unlocked(_idx("ma")) and Game.is_unlocked(_idx("mb")) and Game.is_unlocked(_idx("m4")),
+		"migração: missões novas ou já liberadas ficaram trancadas")
+	check(not Game.is_unlocked(_idx("m5")), "migração: missão 5 não deveria estar liberada")
+	Game.completed = {}
+	Game.unlocked_ids = {}
+	check(Game.is_unlocked(0) and not Game.is_unlocked(1), "progresso novo: só a primeira liberada")
+	Game.completed = keep_c
+	Game.unlocked_ids = keep_u
+
+
 ## Veterano 15% mais leve nas missões 4–6 (settings.ease); as outras e os outros níveis ficam como estão.
 func _test_veteran_ease() -> void:
 	var base: float = Bal.DIFFICULTY.dificil.spawn
@@ -607,6 +725,11 @@ func _probe_defense(id: String, dk: String = "normal", seed_v: int = 21, players
 	var w := _new_world(_idx(id), players, dk, seed_v)
 	var limit: float = float(w.mission.objective.get("time", 400.0)) + 5.0
 	var frames := int(limit * 60.0)
+	var escort := not w.convoy_path.is_empty() # comboio: o bot acompanha o gerador com o pelotão em SEGUIR
+	if escort:
+		for c: Commander in w.commanders:
+			w.set_order(c, "seguir")
+	var to_gen := FlowField.new(w.grid, Grid.MODE_HUMAN) # caminho até o transporte (o cânion tem rochas no meio)
 	for f in frames:
 		for c: Commander in w.commanders:
 			if c.dead:
@@ -614,6 +737,10 @@ func _probe_defense(id: String, dk: String = "normal", seed_v: int = 21, players
 			var home := w.lz
 			var to_home := home - c.position
 			c.in_move = to_home.normalized() if to_home.length() > 60.0 else Vector2.ZERO
+			if escort and w.generator != null:
+				if f % 20 == 0:
+					to_gen.compute([w.generator.position])
+				c.in_move = to_gen.dir_from(c.position) if c.position.distance_to(w.generator.position) > 56.0 else Vector2.ZERO
 			var t = w.pick_target(c, 400.0)
 			c.in_strafe = true
 			c.in_fire = t != null
@@ -624,15 +751,27 @@ func _probe_defense(id: String, dk: String = "normal", seed_v: int = 21, players
 		if kill_at >= 0.0 and w.time >= kill_at:
 			kill_at = -1.0
 			w.debug_kill_nests()
+		if escort and _main_args().has("probe-trace") and f % 120 == 0 and w.generator != null:
+			var near := 0
+			for b in w.bugs:
+				if not b.dead and b.position.distance_to(w.generator.position) < 60.0:
+					near += 1
+			var wall_hp := -1.0
+			if w.convoy_i < w.convoy_cells.size():
+				var nc: Vector2i = w.convoy_cells[w.convoy_i]
+				wall_hp = w.grid.hp[w.grid.idx(nc.x, nc.y)] if w.grid.kind[w.grid.idx(nc.x, nc.y)] == Grid.WALL else -1.0
+			print("  t=%3d %-9s casa %2d/%d  gerador %3d  insetos perto %2d  barricada %.0f  humanos %d" % [int(w.time),
+				w.convoy_state, w.convoy_i, w.convoy_path.size(), roundi(w.generator.hp), near, wall_hp, w.humans_alive().size()])
 		w.update(1.0 / 60.0)
 		if w.outcome != "":
 			break
 	var gp := 0
 	if w.generator != null:
 		gp = roundi(w.generator.hp / w.generator.max_hp * 100.0)
-	print("SONDA %s %s %dj semente %d (%s): %s em %ds · %s · gerador %d%% · abates %d · tropas %d · matriarcas %d · hordas %d" % [
+	print("SONDA %s %s %dj semente %d (%s): %s em %ds · %s · gerador %d%% · abates %d · tropas %d · matriarcas %d · hordas %d%s" % [
 		id, dk, players, seed_v, w.mission.name, w.outcome if w.outcome != "" else "sem fim", int(w.time), w.outcome_reason, gp,
-		w.stats.kills, w.troops, w.stats.mothers, w.horde_count])
+		w.stats.kills, w.troops, w.stats.mothers, w.horde_count,
+		(" · comboio %d%%" % roundi(w.convoy_progress() * 100.0)) if escort else ""])
 	w.queue_free()
 
 

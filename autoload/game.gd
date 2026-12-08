@@ -7,8 +7,12 @@ var players := 1
 var difficulty := "normal"
 var mission_index := 0
 var merit_total := 0
-var unlocked := 1
-var completed := {}
+## Progresso por id de missão (a ordem da campanha pode ganhar missões no meio sem bagunçar o que já foi jogado).
+var completed := {} # id -> true
+var unlocked_ids := {} # id -> true (liberadas além da regra "a anterior foi concluída")
+## Saves antigos (formato 1) guardavam o índice na ordem original de 6 missões.
+const OLD_ORDER := ["m1", "m2", "m3", "m4", "m5", "m6"]
+const SAVE_FORMAT := 2
 var tutorial_seen := false # manual de campo já mostrado antes da primeira missão
 var tutorial_offered := false # a pergunta "quer fazer o treinamento?" já foi respondida
 var tutorial_done := false # fase de treinamento concluída
@@ -44,8 +48,8 @@ func load_save() -> void:
 	if cfg.load(SAVE_PATH) != OK:
 		return
 	merit_total = cfg.get_value("progress", "merit", 0)
-	unlocked = cfg.get_value("progress", "unlocked", 1)
-	completed = cfg.get_value("progress", "completed", {})
+	load_progress(cfg)
+
 	players = cfg.get_value("options", "players", 1)
 	difficulty = cfg.get_value("options", "difficulty", "normal")
 	gfx = clampi(cfg.get_value("options", "gfx", 2), 0, 2)
@@ -59,11 +63,30 @@ func load_save() -> void:
 		volume[k] = clampf(float(cfg.get_value("audio", k, volume[k])), 0.0, 1.0)
 
 
+## Progresso (missões concluídas e liberadas). Converte saves do formato 1 (índice na ordem antiga de 6 missões).
+func load_progress(cfg: ConfigFile) -> void:
+	var fmt: int = cfg.get_value("progress", "format", 1)
+	var raw_completed: Dictionary = cfg.get_value("progress", "completed", {})
+	if fmt < 2:
+		completed = {}
+		for k in raw_completed:
+			if typeof(k) == TYPE_INT and int(k) >= 0 and int(k) < OLD_ORDER.size():
+				completed[OLD_ORDER[int(k)]] = true
+		unlocked_ids = {}
+		var n_unlocked: int = cfg.get_value("progress", "unlocked", 1)
+		for i in mini(n_unlocked, OLD_ORDER.size()):
+			unlocked_ids[OLD_ORDER[i]] = true
+	else:
+		completed = raw_completed
+		unlocked_ids = cfg.get_value("progress", "unlocked_ids", {})
+
+
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "merit", merit_total)
-	cfg.set_value("progress", "unlocked", unlocked)
+	cfg.set_value("progress", "format", SAVE_FORMAT)
 	cfg.set_value("progress", "completed", completed)
+	cfg.set_value("progress", "unlocked_ids", unlocked_ids)
 	cfg.set_value("options", "players", players)
 	cfg.set_value("options", "difficulty", difficulty)
 	cfg.set_value("options", "gfx", gfx)
@@ -85,9 +108,26 @@ func first_run() -> bool:
 
 func mission_won(index: int, merit: int) -> void:
 	merit_total += merit
-	completed[index] = true
-	unlocked = maxi(unlocked, mini(index + 2, Missions.count()))
+	if index >= 0 and index < Missions.count():
+		completed[Missions.get_mission(index).id] = true
+		if index + 1 < Missions.count():
+			unlocked_ids[Missions.get_mission(index + 1).id] = true
 	save()
+
+
+func is_completed(index: int) -> bool:
+	return index >= 0 and index < Missions.count() and completed.has(Missions.get_mission(index).id)
+
+
+## Liberada: a primeira, as já liberadas ou concluídas e a que vem depois de uma concluída (uma missão nova
+## inserida na campanha abre sozinha para quem já passou da anterior).
+func is_unlocked(index: int) -> bool:
+	if index <= 0:
+		return true
+	if index >= Missions.count():
+		return false
+	var id: String = Missions.get_mission(index).id
+	return unlocked_ids.has(id) or completed.has(id) or completed.has(Missions.get_mission(index - 1).id)
 
 
 func add_merit(merit: int) -> void:

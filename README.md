@@ -70,11 +70,13 @@ Defender, Seguir) a quem está perto e cuida do resto com o seu fuzil, granadas 
 | # | Missão | Objetivo |
 |---|---|---|
 | 1 | Queda Quente | Destrua os ninhos e elimine todos os aracnídeos |
-| 2 | Sinal Perdido | Religue os 3 relés de comunicação |
-| 3 | Posto Avançado Eco | Proteja o gerador até a evacuação |
-| 4 | Linha de Trincheiras | Abata o exército inimigo e proteja o gerador |
-| 5 | Fortaleza Bastião | Defenda a torre do gerador até a frota chegar |
-| 6 | Coração da Colmeia | Destrua o Coração da Colmeia e recupere o cristal |
+| 2 | Brejo das Rainhas | Destrua os 5 ninhos do brejo antes que as flores virem matriarcas |
+| 3 | Sinal Perdido | Religue os 3 relés de comunicação |
+| 4 | Posto Avançado Eco | Proteja o gerador até a evacuação |
+| 5 | Travessia Rubra | Escolte o gerador pelo cânion até a Linha de Trincheiras |
+| 6 | Linha de Trincheiras | Abata o exército inimigo e proteja o gerador |
+| 7 | Fortaleza Bastião | Defenda a torre do gerador até a frota chegar |
+| 8 | Coração da Colmeia | Destrua o Coração da Colmeia e recupere o cristal |
 
 ### Manual de campo
 

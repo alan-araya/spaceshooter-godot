@@ -6,10 +6,12 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 - Godot: `D:\Godot Global\Godot_v4.8-beta3\Godot_v4.8-beta3_win64_console.exe` (o MCP `godot` usa o mesmo).
 - Depois de criar/renomear um script com `class_name`: `godot --headless --path . --import` (regera o cache de classes).
 - Testes: `godot --headless --path . -- --test` (precisa terminar com `0 falhas`).
-- Screenshot de uma missão: `godot --path . -- --mission=3 --autostart --shot=<png> --shot-after=6 --quit-after-shot`.
+- Screenshot de uma missão: `godot --path . -- --mission=4 --autostart --shot=<png> --shot-after=6 --quit-after-shot`
+  (`--mission=N` é a posição na campanha de 8: 2 = Brejo das Rainhas, 5 = Travessia Rubra; nos testes use o id, `_idx("m3")`).
 - Desempenho: os testes imprimem o perfil por seção do `World.update`; `-- --mission=1 --autostart --stress` mede um frame renderizado.
 - Balanceamento das defesas: `-- --test --probe` (bot parado no gerador, 1 jogador, Soldado; `--probe-diff=dificil`,
-  `--probe-players=3`, `--probe-seeds=3`) e
+  `--probe-players=3`, `--probe-seeds=3`; `--probe=mb` = escolta: o bot acompanha o transporte, `--probe-trace`
+  imprime o comboio a cada 2 s) e
   `-- --test --timeline=m3` (estado da missão segundo a segundo).
 - Mapas das defesas em camadas: `python -I tools/build_maps.py` (imprime os mapas para colar em missions.gd).
 - Rede com 2 instâncias: host `-- --net-host --mission=3 --net-start-when=2 --net-log --quit-after=30` (pode ser
@@ -21,7 +23,7 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   `--room-server=URL` troca o servidor, `--net-relay` (nos dois) força o relay TURN, `--net-menu` abre a tela de rede.
   Chaves da Cloudflare e do TURN nunca vão para o repositório: ficam nos segredos do Worker.
 - Visual: `-- --gfx=alto|medio|baixo`, `-- --seed=N` (screenshot repetível), `-- --shot-all=PASTA --shot-after=8`
-  (as seis missões numa janela só). `-- --fx-demo=SEG` dispara uma explosão ao lado do P1 e
+  (todas as missões numa janela só). `-- --fx-demo=SEG` dispara uma explosão ao lado do P1 e
   `-- --hurt-demo=SEG` o aviso de dano, para screenshot (só visual); `-- --support-demo=SEG` dá mérito e chama
   um esquadrão (barra de apoio em recarga). Relevo dos sprites:
   `python -I tools/build_normals.py` (rode depois de mudar um sprite). Muros: `python -I tools/build_structures.py`.

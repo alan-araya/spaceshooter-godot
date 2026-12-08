@@ -42,6 +42,8 @@ var target = null
 var sprite: Sprite2D
 var gun: Sprite2D # metralhadora de ponto: a arma gira sobre a base
 var glow_sprite: Sprite2D # partes que emitem luz (gerador, relé)
+var _tread := 0.0 # comboio: esteiras andando (só visual, lê a posição)
+var _last_pos := Vector2.INF
 
 
 func setup_flower(w: World, x: Vector2, bloom: float) -> void:
@@ -185,6 +187,11 @@ func sync_visual() -> void:
 				_state = st
 				queue_redraw()
 		"generator":
+			if not world.convoy_path.is_empty():
+				if _last_pos != Vector2.INF:
+					_tread += position.distance_to(_last_pos)
+				_last_pos = position
+				queue_redraw()
 			var pulse := 0.75 + 0.25 * sin(t * 4.0)
 			glow_sprite.visible = not dead
 			glow_sprite.modulate = Color(pulse, pulse, pulse)
@@ -205,6 +212,25 @@ func _draw() -> void:
 			_draw_wall()
 		"switch":
 			_draw_switch()
+		"generator":
+			if world != null and not world.convoy_path.is_empty() and not dead:
+				_draw_treads()
+
+
+## Comboio: plataforma de esteiras embaixo do gerador (desenhada por código; as sapatas correm com o movimento).
+func _draw_treads() -> void:
+	var ink := Color(0.07, 0.06, 0.06)
+	draw_rect(Rect2(-30, -4, 60, 24), Color(0.22, 0.22, 0.24))
+	draw_rect(Rect2(-30, -4, 60, 24), ink, false, 1.0)
+	for row in [-9.0, 15.0]:
+		var band := Rect2(-34, row, 68, 9)
+		draw_rect(band, Color(0.13, 0.12, 0.12))
+		var off := fmod(_tread, 6.0)
+		var x := band.position.x + off
+		while x < band.end.x:
+			draw_rect(Rect2(x, band.position.y + 1, 2, band.size.y - 2), Color(0.32, 0.31, 0.3))
+			x += 6.0
+		draw_rect(band, ink, false, 1.0)
 
 
 func _wall_at(cx: int, cy: int) -> bool:

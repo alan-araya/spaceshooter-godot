@@ -172,6 +172,7 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 	if gen != null:
 		b.put_u16(clampi(roundi(gen.hp * 10.0), 0, 65535))
 		b.put_u8((1 if gen.dead else 0) | (2 if gen.flash > 0.0 else 0))
+		_put_pos(b, gen.position) # o comboio anda (objetivo "escort")
 	b.put_u8(1 if w.crystal != null else 0)
 	if w.crystal != null:
 		_put_pos(b, w.crystal.p)
@@ -341,7 +342,7 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 	if b.get_u8() == 1:
 		var hp := b.get_u16() / 10.0
 		var gf := b.get_u8()
-		s.gen = { hp = hp, dead = (gf & 1) != 0, flash = (gf & 2) != 0 }
+		s.gen = { hp = hp, dead = (gf & 1) != 0, flash = (gf & 2) != 0, p = _get_pos(b) }
 	s.crystal = null
 	if b.get_u8() == 1:
 		var cp := _get_pos(b)

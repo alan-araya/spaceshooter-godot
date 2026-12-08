@@ -18,6 +18,10 @@ extends RefCounted
 ##  +  portão (humanos passam, insetos derrubam)
 ##
 ## OBJETIVOS: eliminate | nests | switches | survive (tempo) | hold (cota de abates) | retrieve | tutorial (TUTORIAL)
+##   | escort (levar o gerador 'G' pela estrada ':' até 'E'; Bal.CONVOY. Barricadas '=' na estrada seguram o comboio)
+## A ordem de LIST é a ordem da campanha; o progresso salvo usa o id (Game.completed), não o índice.
+## settings.bloom_rate: multiplica a velocidade de abertura das flores (0.5 = abrem na metade do ritmo).
+## settings.explosives_break_walls: granadas e plasma do jogador ferem muros '=' e portões '+' (só onde ligado).
 ## settings.hordes = { start, interval, size_min, size_max, edges = "nsew", mother_chance }: hordas pelas bordas
 ##   (depois de 60 s, mother_chance é a chance de uma matriarca vir junto).
 ##   Em defesas (survive/hold) vêm até o fim; nas outras, enquanto houver ninhos.
@@ -67,6 +71,43 @@ const LIST := [
 			"..,,.........##...........###...........",
 			".,,,........###............#............",
 			".............#..........................",
+		],
+	},
+	{
+		id = "ma", name = "MA_NAME", theme = "swamp", ambience = "dawn",
+		briefing = [
+			"MA_BRIEF_1",
+			"MA_BRIEF_2",
+			"MA_BRIEF_3",
+			"MA_BRIEF_4",
+		],
+		objective = { type = "nests", text = "MA_OBJ" },
+		# brejo: 5 ninhos ao lado de canteiros; a pressão vem das matriarcas, não das bordas
+		settings = { max_flowers = 7, ambush = false, pickup_interval = 1.0, nest_rate = 0.85,
+			bloom_rate = 0.5, # flores do mapa abrem em ~28 s (não 14): janela para arrancar as do caminho
+			hordes = { start = 45.0, interval = 18.0, size_min = 2, size_max = 4, edges = "ew", mother_chance = 0.0 },
+			pressure = { facil = 0.85 } },
+		map = [
+			"~~~~~~~..........................~~~~~~~",
+			"~~~~~~~..........................~~~~~~~",
+			"...fff........~~~~~::~~~~~........fff...",
+			"...fFf...N....~~........~~....N...fFf...",
+			"...fff........~~...N....~~........fff...",
+			"..............~~..fff...~~..............",
+			"......~~~~....~~..fFf...~~....~~~~......",
+			"......~~~~,.......fff........,~~~~......",
+			"...................:....................",
+			"..N.......fff.~~...:^...~~.fff.......N..",
+			"..........fFf.~~...:....~~.fFf..........",
+			"..........fff.~....:.....~.fff..........",
+			".....~~~~..........:...........~~~~.....",
+			".....~~~~........~~::~~........~~~~.....",
+			"..fff...............:..............fff..",
+			"..fFf...4..^^.......:...,,^^...5...fFf..",
+			"..fff.......^..,,.s.:.s...^........fff..",
+			"...............,....C...6...............",
+			"~~~~~.............s.:.s............~~~~~",
+			"~~~~~...............:..............~~~~~",
 		],
 	},
 	{
@@ -138,6 +179,45 @@ const LIST := [
 			"....^^............,,,...................",
 			"..N...............,,,............N......",
 			"........................................",
+		],
+	},
+	{
+		id = "mb", name = "MB_NAME", theme = "canyon", ambience = "afternoon",
+		briefing = [
+			"MB_BRIEF_1",
+			"MB_BRIEF_2",
+			"MB_BRIEF_3",
+			"MB_BRIEF_4",
+		],
+		objective = { type = "escort", text = "MB_OBJ" },
+		settings = { max_flowers = 2, ambush = true, pickup_interval = 0.9, nest_rate = 0.8,
+			explosives_break_walls = true, # granadas e plasma derrubam as barricadas '=' (só nesta missão)
+			# escolta = defesa: hordas até o fim; sem ninhos ficam MAIS leves (recompensa por desviar da estrada)
+			hordes = { start = 50.0, interval = 14.0, min_interval = 4.0, size_min = 3, size_max = 5, edges = "ns",
+				mother_chance = 0.05, growth = 0.22,
+				after_nests = { interval = 16.0, size_min = 2, size_max = 4, growth = 0.12, mother_chance = 0.0 } },
+			pressure = { facil = 0.8, dificil = 1.15 } },
+		map = [
+			"########....#######...####...###########",
+			"######........####.....##......#########",
+			"####...........##...............###..###",
+			"###..........N......,,..........^.....##",
+			"##...N...................x.....^^......#",
+			"#........::::=::::................N.....",
+			".........:.......:...fff5...............",
+			"......,,.:..###1.:...fFf................",
+			"..Cs..,..:.####..:...fff...::::::::::E..",
+			".s.......:.###...:..###....:..3.........",
+			"..G:::::::.......:..####...=............",
+			".s..s............=..####...:..####ff....",
+			"......6..........:......,,.:..####fF....",
+			".......xx........:.........:...###......",
+			"....^^...........:::::::::::............",
+			"##..^^^........................,,......#",
+			"###...................N......x.......###",
+			"####..........##........###........#####",
+			"#####.......#####......#####......######",
+			"#######....#######....########...#######",
 		],
 	},
 	{
@@ -329,6 +409,11 @@ static func validate(m: Dictionary) -> Array:
 		errors.append("%s: objetivo '%s' precisa de 1 'G'" % [m.id, t])
 	if t == "hold" and int(m.objective.get("kills", 0)) <= 0:
 		errors.append("%s: objetivo 'hold' precisa de 'kills' > 0" % m.id)
+	if t == "escort":
+		if joined.count("G") != 1 or joined.count("E") != 1:
+			errors.append("%s: objetivo 'escort' precisa de 1 'G' e 1 'E'" % m.id)
+		elif road_path(map).is_empty():
+			errors.append("%s: estrada ':' não liga 'G' a 'E'" % m.id)
 	if t == "retrieve" and (joined.count("H") != 1 or joined.count("E") != 1):
 		errors.append("%s: objetivo 'retrieve' precisa de 1 'H' e 1 'E'" % m.id)
 	var s: Dictionary = m.get("settings", {})
@@ -338,3 +423,42 @@ static func validate(m: Dictionary) -> Array:
 			if not hz.has(k):
 				errors.append("%s: settings.hordes sem '%s'" % [m.id, k])
 	return errors
+
+
+## Estrada do comboio: casas (Vector2i) de 'G' até 'E' andando só por ':' e '=' (barricadas na estrada).
+## Vazio se não houver ligação. Busca em largura (4 vizinhos): sempre o mesmo caminho para o mesmo mapa.
+static func road_path(map: Array) -> Array:
+	var start := Vector2i(-1, -1)
+	var goal := Vector2i(-1, -1)
+	for y in map.size():
+		var row: String = map[y]
+		for x in row.length():
+			if row[x] == "G":
+				start = Vector2i(x, y)
+			elif row[x] == "E":
+				goal = Vector2i(x, y)
+	if start.x < 0 or goal.x < 0:
+		return []
+	var prev := { start: start }
+	var queue: Array = [start]
+	var dirs: Array = [Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0)]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_front()
+		if c == goal:
+			break
+		for d in dirs:
+			var n: Vector2i = c + d
+			if n.y < 0 or n.y >= map.size() or n.x < 0 or n.x >= String(map[n.y]).length() or prev.has(n):
+				continue
+			var ch: String = String(map[n.y])[n.x]
+			if ch == ":" or ch == "=" or ch == "E":
+				prev[n] = c
+				queue.append(n)
+	if not prev.has(goal):
+		return []
+	var path: Array = [goal]
+	var cur: Vector2i = goal
+	while cur != start:
+		cur = prev[cur]
+		path.push_front(cur)
+	return path

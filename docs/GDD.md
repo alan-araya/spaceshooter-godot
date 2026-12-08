@@ -247,7 +247,22 @@ Em rede, o pedido vai no comando do jogador (`CmdInput.support_set/support_n`) e
 `eliminate` (limpar ninhos e insetos), `nests` (destruir ninhos), `switches` (religar relés ficando
 2 s parado em cima), `survive` (proteger o gerador até a evacuação), `hold` (proteger o gerador até abater
 uma cota de inimigos, como a defesa de base do original), `retrieve` (destruir o Coração, pegar o cristal,
-levar à extração). Defesas usam muros/portões destrutíveis (40/32 PV), metralhadoras de ponto e hordas.
+levar à extração), `escort` (levar o gerador pela estrada até a saída, ver abaixo). Defesas usam muros/portões
+destrutíveis (40/32 PV), metralhadoras de ponto e hordas.
+
+**Escolta (`escort`, Travessia Rubra).** O gerador vai num transporte de esteiras (desenhado por código embaixo do
+gerador) pela estrada `:` de `G` até `E` (`Missions.road_path`: busca em largura só por `:`, `=` e `E`; o
+`validate` exige a ligação). Regras (`Bal.CONVOY`):
+- anda a 26 px/s **só com escolta**: um humano a até 112 px; sem ninguém, para e avisa;
+- para com **3 ou mais insetos** encostados (um sozinho não segura um blindado);
+- diante de uma barricada `=` da estrada, **empurra** a 3 PV/s (~13 s) mesmo cercado; granadas e plasma derrubam
+  bem mais rápido (`settings.explosives_break_walls`, ×1,7 no muro; só nesta missão, para não derrubar a muralha
+  do jogador nas defesas);
+- **blindado**: 300 PV e mordidas a 40% do dano; se cair, a missão falha (`END_CONVOY_LOST`);
+- conta como defesa: hordas até o fim (`after_nests` mais leve, recompensa por desviar e limpar ninhos);
+- o comandante **renasce junto do transporte** (renascer no começo da estrada deixava o comboio sozinho);
+- setas âmbar mostram o trecho que falta e um anel marca as barricadas ainda de pé (`WorldLayer`).
+- Rede: a posição do gerador vai no snapshot (protocolo 6).
 Rede de segurança: uma defesa sem hordas, sem ninhos e sem insetos por 3 s termina em vitória ("área segura").
 
 ### 4.6.1 Campanha
@@ -263,13 +278,22 @@ muito mérito e soldados, o resto da defesa ficava fácil (playtest de 2026-11-2
 | # | Missão | Tipo | Destaque |
 |---|---|---|---|
 | 1 | Queda Quente | eliminate | tutorial de fato; hordas pelo leste/norte enquanto houver ninhos |
-| 2 | Sinal Perdido | switches | cânion, 3 ninhos, hordas por todos os lados |
-| 3 | Posto Avançado Eco | survive 210 s | dois anéis (sacos de areia + muralha), hordas a partir de 40 s |
-| 4 | Linha de Trincheiras | hold 400 abates | duas trincheiras com metralhadoras de ponto, hordas pelo norte e pelos flancos |
-| 5 | Fortaleza Bastião | survive 240 s | muralhas concêntricas, portões desalinhados, fosso de ácido, 8 metralhadoras; faixa larga fora da muralha e enxame quase contínuo (grupos de 2–3 a cada ~2 s, crescendo +42%/min) |
-| 6 | Coração da Colmeia | retrieve | final: interior da estação, cristal e extração |
+| 2 | Brejo das Rainhas | nests | brejo (`swamp`), 5 ninhos ao lado de 7 canteiros, flores abrem no dobro do tempo (`bloom_rate 0.5`), ácido que bloqueia passos mas não tiros; a primeira luta séria contra matriarcas |
+| 3 | Sinal Perdido | switches | cânion, 3 ninhos, hordas por todos os lados |
+| 4 | Posto Avançado Eco | survive 210 s | dois anéis (sacos de areia + muralha), hordas a partir de 40 s |
+| 5 | Travessia Rubra | escort | o gerador do Posto Eco vai de transporte pelo cânion até as Trincheiras; 3 barricadas, 4 ninhos, hordas pelo norte e pelo sul |
+| 6 | Linha de Trincheiras | hold 400 abates | duas trincheiras com metralhadoras de ponto, hordas pelo norte e pelos flancos |
+| 7 | Fortaleza Bastião | survive 240 s | muralhas concêntricas, portões desalinhados, fosso de ácido, 8 metralhadoras; faixa larga fora da muralha e enxame quase contínuo (grupos de 2–3 a cada ~2 s, crescendo +42%/min) |
+| 8 | Coração da Colmeia | retrieve | final: interior da estação, cristal e extração |
 
-Os mapas das defesas 3–5 são gerados por `tools/build_maps.py`.
+Os mapas das defesas (Posto Eco, Trincheiras, Fortaleza) são gerados por `tools/build_maps.py`. Brejo e Travessia
+saíram de `docs/ideias/NOVAS_FASES.md` (2026-12-08). A ordem de `Missions.LIST` é a da campanha; o progresso salvo
+usa o **id** da missão (`Game.completed`, `Game.unlocked_ids`, formato 2): saves antigos (índice na ordem de 6) são
+convertidos, e uma missão nova no meio abre sozinha para quem já concluiu a anterior.
+
+Sonda da Travessia (bot que acompanha o transporte com o pelotão em SEGUIR, 3 sementes): Recruta vence as 3 (gerador
+96%); Soldado perde com 63–92% do caminho; Veterano com 38–50%. O bot não usa granadas nas barricadas nem a barra de
+apoio.
 
 ### 4.7 Dificuldades
 | | Recruta | Soldado | Veterano |
@@ -443,7 +467,7 @@ e não entra nos snapshots. O teste `_test_visuals` confere que ligar a parte vi
 | Peça | Arquivo | O que faz |
 |---|---|---|
 | Palco | `scripts/world/stage.gd` | O mundo é desenhado num `SubViewport` fixo de 1280×640 e composto na tela por `shaders/composite.gdshader` (ampliação nítida, brilho, cor, vinheta). O HUD fica fora, na resolução da janela |
-| Clima | `scripts/world/ambience.gd` | Predefinições por hora do dia: luz ambiente, sol, sombras, postes, saturação do chão e cor final. A missão escolhe com `ambience = "..."`. A campanha é um dia: 1 amanhecer (`dawn`) · 2 meio-dia (`noon`) · 3 tarde (`afternoon`) · 4 céu encoberto de poeira (`storm`, sem névoa nem rajadas: atrapalhavam a leitura) · 5 entardecer (`dusk`) · 6 interior escuro (`hive`) |
+| Clima | `scripts/world/ambience.gd` | Predefinições por hora do dia: luz ambiente, sol, sombras, postes, saturação do chão e cor final. A missão escolhe com `ambience = "..."`. A campanha é um dia: Queda Quente e Brejo das Rainhas amanhecer (`dawn`) · Sinal Perdido meio-dia (`noon`) · Posto Eco e Travessia Rubra tarde (`afternoon`) · Trincheiras céu encoberto de poeira (`storm`, sem névoa nem rajadas: atrapalhavam a leitura) · Fortaleza entardecer (`dusk`) · Coração interior escuro (`hive`) |
 | Gosma | `Fx.hit`, `Fx.goo` | Tiro que acerta um inseto solta um estalo e poucas gotas no sentido do tiro (2 no filhote, 3 na aranha, 7 e maiores na matriarca); as gotas saltam, caem e deixam um respingo que some. De propósito discreto, para não poluir com dezenas de aranhas levando tiro. Luz própria, sem halo |
 | Luz | `scripts/world/lighting.gd` | `CanvasModulate` (ambiente) + `DirectionalLight2D` (sol) + luzes pontuais: fixas (gerador, postes nos cantos dos muros, portões, ácido, ninhos, relés), seguidoras (plasma, chamas, pickups, poças) e clarões (tiros, explosões), que nascem das chamadas de `Fx` |
 | Relevo | `tools/build_normals.py`, `Art.lit()` | Mapa de relevo (normal map) por sprite, gerado da silhueta e do brilho; o do terreno sai do brilho da textura em tempo de carga. Desenhos sem relevo usam `Art.flat_material()` para receber a mesma luz que o chão |

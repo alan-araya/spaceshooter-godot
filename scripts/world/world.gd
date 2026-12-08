@@ -55,6 +55,13 @@ var rage_at := -1.0 # quando a colmeia se enfureceu (todos os ninhos caíram e a
 var clear_timer := 0.0
 var generator: Prop = null
 var tutorial: Tutorial = null # roteiro da fase de treinamento (objetivo "tutorial")
+## Comboio (objetivo "escort"): estrada em casas e centros, próxima casa, estado e distância andada
+var convoy_cells: Array = [] # Vector2i de 'G' até 'E'
+var convoy_path: Array = [] # Vector2 (centro de cada casa)
+var convoy_i := 0
+var convoy_state := "" # moving | no_escort | blocked | wall | arrived
+var convoy_toast_at := -99.0
+var convoy_moved := 0.0
 var crystal = null # Dictionary: p, carried, carrier
 var extraction := Vector2.INF
 var lz := Vector2.ZERO
@@ -171,6 +178,12 @@ func setup(mission_index: int, difficulty: String, players: int, seed_v: int = 1
 	_load_map(players)
 	if mission.objective.type == "tutorial":
 		tutorial = Tutorial.new(self)
+	if mission.objective.type == "escort":
+		convoy_cells = Missions.road_path(mission.map)
+		for c in convoy_cells:
+			convoy_path.append(grid.center(c.x, c.y))
+		convoy_i = 1 # a casa 0 é onde o gerador já está
+		convoy_state = "moving"
 	_build_ground(seed_v)
 	lights.build_fixed()
 	total_nests = 0
@@ -334,7 +347,7 @@ func _load_map(players: int) -> void:
 					spawn_nest("heart", p)
 					nest_cells.append(Vector2i(x, y))
 				"F":
-					_add_flower(p, Bal.FLOWER.initial_bloom * rng.randf_range(0.8, 1.2))
+					_add_flower(p, Bal.FLOWER.initial_bloom * rng.randf_range(0.8, 1.2) / _bloom_rate())
 				"S":
 					var sw := Prop.new()
 					sw.setup_switch(self, p)
@@ -342,7 +355,11 @@ func _load_map(players: int) -> void:
 					entities.add_child(sw)
 				"G":
 					generator = Prop.new()
-					generator.setup_generator(self, p + Vector2(16, 0))
+					var escort: bool = mission.objective.type == "escort"
+					generator.setup_generator(self, p if escort else p + Vector2(16, 0))
+					if escort:
+						generator.max_hp = Bal.CONVOY.hp
+						generator.hp = generator.max_hp
 					entities.add_child(generator)
 				"E":
 					extraction = p
@@ -690,6 +707,8 @@ func damage_human(h, dmg: float) -> void:
 	if h is Commander and (h.invuln > 0.0 or h.god):
 		return
 	h.flash = 0.12
+	if h is Prop and h == generator and not convoy_path.is_empty():
+		dmg *= float(Bal.CONVOY.bite_k) # transporte blindado
 	h.hp -= dmg
 	if h is Prop:
 		if h.hp <= 0.0:
@@ -845,6 +864,7 @@ func explode(p: Vector2, radius: float, damage: float, scale_k: float) -> void:
 	for n in nests:
 		if not n.dead and n.position.distance_to(p) < radius + n.r:
 			damage_enemy(n, damage * 0.8)
+	_blast_walls(p, radius, damage)
 	fx.explosion(p, scale_k)
 	decal_layer.add_decal("scorch", p, radius * 0.22)
 	shake(2.0 + scale_k * 3.0)
@@ -857,6 +877,7 @@ func splash(p: Vector2, radius: float, dmg: float) -> void:
 	for b in hits:
 		if not b.dead and b.position.distance_to(p) < radius + b.r:
 			damage_enemy(b, dmg)
+	_blast_walls(p, radius, dmg * 2.0)
 	fx.plasma_pop(p)
 	sfx("zap", p.x)
 
@@ -874,9 +895,20 @@ func bite_tile(b: Bug, tile_idx: int) -> void:
 	var c := grid.center(cx, cy)
 	b.attacking = 0.25
 	fx.dust(c + (b.position - c) * 0.4, 2)
+	damage_wall(tile_idx, Bal.BUG.wall_damage * (3.0 if b.kind == "mother" else 1.0))
+
+
+## Dano num muro/portão (mordida, empurrão do comboio, explosão com explosives_break_walls). true = caiu.
+func damage_wall(tile_idx: int, dmg: float) -> bool:
+	var k := grid.kind[tile_idx]
+	if k != Grid.WALL and k != Grid.GATE:
+		return false
+	var cx := tile_idx % grid.cols
+	var cy := tile_idx / grid.cols
+	var c := grid.center(cx, cy)
 	if walls.has(tile_idx):
 		walls[tile_idx].flash = 0.08
-	var broke := grid.damage_tile(cx, cy, Bal.BUG.wall_damage * (3.0 if b.kind == "mother" else 1.0))
+	var broke := grid.damage_tile(cx, cy, dmg)
 	_record_wall(tile_idx, broke)
 	if broke:
 		fx.dust(c, 16)
@@ -892,6 +924,7 @@ func bite_tile(b: Bug, tile_idx: int) -> void:
 			toast("TOAST_GATE_BROKEN" if k == Grid.GATE else "TOAST_WALL_BROKEN", Color("ff6b6b"))
 	elif rng.randf() < 0.3:
 		sfx("scratch", c.x)
+	return broke
 
 
 func trample_flower(f: Prop, h) -> void:
@@ -1291,6 +1324,8 @@ func update(dt: float) -> void:
 	_update_hordes(dt)
 	_update_hazards(dt)
 	_update_switches_and_crystal(dt)
+	if not convoy_path.is_empty() and outcome == "":
+		_update_convoy(dt)
 	if tutorial != null and outcome == "":
 		tutorial.tick(dt)
 	_prof("support")
@@ -1329,6 +1364,10 @@ func _update_respawns(dt: float) -> void:
 
 func _respawn_commander(c: Commander) -> void:
 	var p := lz + Vector2(rng.randf_range(-10, 10), rng.randf_range(-10, 10))
+	if not convoy_path.is_empty() and generator != null and not generator.dead:
+		# escolta: a cápsula cai junto do transporte (renascer no começo da estrada deixava o comboio sozinho)
+		var cc := grid.nearest_walkable(grid.cell_of(generator.position + Vector2(0, 44)), Grid.MODE_HUMAN)
+		p = grid.center(cc.x, cc.y) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
 	c.position = p
 	c.dead = false
 	c.hp = Bal.COMMANDER.hp
@@ -1481,7 +1520,7 @@ func _update_flowers(dt: float) -> void:
 			bad = true
 		if bad:
 			continue
-		_add_flower(p, Bal.FLOWER.bloom_time)
+		_add_flower(p, Bal.FLOWER.bloom_time / _bloom_rate())
 		return
 
 
@@ -1538,7 +1577,7 @@ func _update_ambush(dt: float) -> void:
 
 func _is_defense() -> bool:
 	var t: String = mission.objective.type
-	return t == "survive" or t == "hold"
+	return t == "survive" or t == "hold" or t == "escort"
 
 
 ## Hordas pelas bordas: ativas em missões de defesa; nas outras, enquanto houver ninhos.
@@ -1776,6 +1815,11 @@ func _objective_update() -> String:
 			return "done" if stats.kills >= int(def.kills * diff.spawn * crowd) else ""
 		"tutorial":
 			return "done" if tutorial != null and tutorial.finished else ""
+		"escort":
+			if generator != null and generator.dead:
+				outcome_reason = "END_CONVOY_LOST"
+				return "failed"
+			return "done" if convoy_state == "arrived" else ""
 		"retrieve":
 			if crystal != null and crystal.carried and crystal.carrier != null and not crystal.carrier.dead:
 				if crystal.carrier.position.distance_to(extraction) < 32.0:
@@ -1832,6 +1876,11 @@ func objective_parts() -> Array:
 		"tutorial":
 			if tutorial != null:
 				return tutorial.objective_parts()
+		"escort":
+			var gp3 := 0
+			if generator != null:
+				gp3 = roundi(generator.hp / generator.max_hp * 100.0)
+			return ["OBJ_CONVOY", {p = roundi(convoy_progress() * 100.0), gen = gp3}]
 	return [def.text, {}]
 
 
@@ -1844,6 +1893,104 @@ func _finish(result: String, reason: String) -> void:
 		sfx("victory", Bal.WORLD_W * 0.5)
 	else:
 		sfx("defeat", Bal.WORLD_W * 0.5)
+
+
+# =============================================================================
+# comboio (objetivo "escort")
+# =============================================================================
+
+## O gerador anda pela estrada. Para sem escolta (nenhum humano perto), com inseto encostado ou diante de uma
+## barricada '=' (que ele empurra devagar enquanto tiver escolta). Chegar à última casa ('E') vence.
+func _update_convoy(dt: float) -> void:
+	var g := generator
+	if g == null or g.dead or convoy_state == "arrived":
+		return
+	if convoy_i >= convoy_path.size():
+		convoy_state = "arrived"
+		return
+	var C: Dictionary = Bal.CONVOY
+	var escorted := false
+	for h in humans_alive():
+		if h.position.distance_to(g.position) <= float(C.escort_radius):
+			escorted = true
+			break
+	var touching := 0
+	bug_hash.query(g.position, float(C.block_radius) + 12.0, tmp_b)
+	for b in tmp_b:
+		if not b.dead and b.position.distance_to(g.position) <= float(C.block_radius) + b.r:
+			touching += 1
+	var blocked: bool = touching >= int(C.block_count)
+	var cell: Vector2i = convoy_cells[convoy_i]
+	var idx := grid.idx(cell.x, cell.y)
+	var wall: bool = grid.kind[idx] == Grid.WALL or grid.kind[idx] == Grid.GATE
+	var prev := convoy_state
+	if not escorted:
+		convoy_state = "no_escort"
+	elif wall: # empurra a barricada mesmo cercado (parar aqui deixava a horda se acumular em volta)
+		convoy_state = "wall"
+		damage_wall(idx, float(C.ram_dps) * dt)
+		if rng.randf() < dt * 6.0:
+			fx.dust(grid.center(cell.x, cell.y) + (g.position - grid.center(cell.x, cell.y)) * 0.4, 1)
+	elif blocked:
+		convoy_state = "blocked"
+	else:
+		convoy_state = "moving"
+		var step := float(C.speed) * dt
+		while step > 0.0 and convoy_i < convoy_path.size():
+			var to: Vector2 = convoy_path[convoy_i] - g.position
+			var d := to.length()
+			if d <= step:
+				g.position = convoy_path[convoy_i]
+				step -= d
+				convoy_moved += d
+				convoy_i += 1
+				if convoy_i < convoy_path.size():
+					var nc: Vector2i = convoy_cells[convoy_i]
+					var nk := grid.kind[grid.idx(nc.x, nc.y)]
+					if nk == Grid.WALL or nk == Grid.GATE:
+						break # a próxima casa é barricada: espera o próximo quadro
+			else:
+				g.position += to / d * step
+				convoy_moved += step
+				step = 0.0
+		if convoy_i >= convoy_path.size():
+			convoy_state = "arrived"
+	if convoy_state != prev and (convoy_state == "no_escort" or convoy_state == "blocked"):
+		if time - convoy_toast_at > float(C.toast_every):
+			convoy_toast_at = time
+			toast("TOAST_CONVOY_NO_ESCORT" if convoy_state == "no_escort" else "TOAST_CONVOY_BLOCKED", Color("ff9f43"))
+
+
+## Fração da estrada já percorrida (0..1).
+func convoy_progress() -> float:
+	if convoy_path.size() < 2 or generator == null:
+		return 0.0
+	if convoy_state == "arrived":
+		return 1.0
+	var done := float(convoy_i - 1)
+	var seg: float = convoy_path[convoy_i - 1].distance_to(convoy_path[mini(convoy_i, convoy_path.size() - 1)])
+	if seg > 0.0:
+		done += clampf(generator.position.distance_to(convoy_path[convoy_i - 1]) / seg, 0.0, 1.0)
+	return clampf(done / float(convoy_path.size() - 1), 0.0, 1.0)
+
+
+func _bloom_rate() -> float:
+	return maxf(0.05, float(settings.get("bloom_rate", 1.0)))
+
+
+## settings.explosives_break_walls: explosões do jogador ferem os muros/portões do raio.
+func _blast_walls(p: Vector2, radius: float, damage: float) -> void:
+	if not settings.get("explosives_break_walls", false) or walls.is_empty():
+		return
+	var c := grid.cell_of(p)
+	var reach := ceili(radius / Bal.TILE) + 1
+	for y in range(c.y - reach, c.y + reach + 1):
+		for x in range(c.x - reach, c.x + reach + 1):
+			if x < 0 or y < 0 or x >= grid.cols or y >= grid.rows:
+				continue
+			var i := grid.idx(x, y)
+			if walls.has(i) and grid.center(x, y).distance_to(p) < radius + Bal.TILE * 0.5:
+				damage_wall(i, damage * float(Bal.CONVOY.explosive_wall_k))
 
 
 # =============================================================================

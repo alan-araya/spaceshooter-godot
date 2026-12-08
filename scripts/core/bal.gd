@@ -118,6 +118,19 @@ const VEHICLES := {
 
 const STRUCTURES := { wall_hp = 40.0, gate_hp = 32.0, generator_hp = 160.0, switch_time = 2.0 }
 
+## Comboio (objetivo "escort"): o gerador anda pela estrada ':' de 'G' até 'E'.
+const CONVOY := {
+	speed = 26.0, # px/s andando (a estrada da Travessia Rubra leva ~65 s sem paradas)
+	hp = 300.0, # o transporte é blindado: o gerador parado das defesas tem 160 atrás de muralhas
+	bite_k = 0.4, # blindagem: mordidas no transporte causam só esta fração do dano (sem muralha em volta)
+	escort_radius = 112.0, # precisa de um humano a esta distância para andar (~3,5 casas)
+	block_radius = 40.0, # insetos encostados a esta distância seguram o transporte...
+	block_count = 3, # ...quando são pelo menos tantos (um inseto sozinho não para um blindado)
+	ram_dps = 3.0, # empurra uma barricada '=' da estrada (muro de 40 PV cai em ~13 s)
+	explosive_wall_k = 1.7, # com settings.explosives_break_walls: dano de granada/plasma em muros (× o dano normal)
+	toast_every = 8.0, # s entre avisos de "sem escolta" / "bloqueado"
+}
+
 const MERIT := {
 	bug = 1, larva = 1, mother = 12, nest = 30, heart = 120, flower = 5,
 	objective = 100, per_surviving_troop = 10, continue_cost = 150, switch = 25,

@@ -423,12 +423,12 @@ func show_select() -> void:
 	var first: Button = null
 	for i in Missions.count():
 		var m := Missions.get_mission(i)
-		var done := " ✓" if Game.completed.has(i) else ""
+		var done := " ✓" if Game.is_completed(i) else ""
 		var pick := func() -> void:
 			Game.mission_index = i
 			show_briefing()
 		var b := UiKit.button(L.t("SELECT_ITEM", {n = i + 1, name = "@" + m.name}) + done, pick, 520)
-		b.disabled = i >= Game.unlocked and not args.has("unlockall")
+		b.disabled = not Game.is_unlocked(i) and not args.has("unlockall")
 		box.add_child(b)
 		if first == null and not b.disabled:
 			first = b

@@ -202,6 +202,10 @@ func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -
 	if w.generator != null and s0.gen != null:
 		w.generator.hp = s0.gen.hp
 		w.generator.dead = s0.gen.dead
+		var gp1: Vector2 = s0.gen.p
+		if s1.gen != null:
+			gp1 = gp1.lerp(s1.gen.p, a) # o comboio desliza entre os estados, como as unidades
+		w.generator.position = gp1
 		w.generator.flash = 0.1 if s0.gen.flash else 0.0
 		w.generator.t += dt
 	w.crystal = s0.crystal
