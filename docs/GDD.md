@@ -131,13 +131,25 @@ Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do 
   número vermelho. Nada fica por cima do mapa (um primeiro conceito no rodapé foi descartado no playtest de
   2026-11-22; está em `art_src/codex/support_bar/`).
 - Mensagens (*toasts*) logo abaixo da faixa superior (no máximo 3): "REFORÇOS!", "HORDA SE APROXIMANDO!".
-- Marcador colorido "P1..P4" acima de cada comandante.
+- Marcador colorido "P1..P4" acima de cada comandante; nos pés, o anel na cor do jogador e, logo abaixo, a
+  **vida em segmentos** (um por ponto de vida, 3×2 px cada): verde acima da metade, âmbar, vermelho no fim
+  (`WorldLayer._feet_hp`, só leitura do estado).
 - **Uniforme na cor do jogador**: o tecido do uniforme do comandante (tons verde-oliva do sprite) troca para a cor
   do P# (`shaders/team_color.gdshader` + `Art.uniform_mask`, calculada do próprio sprite); pele, botas e arma ficam
   iguais. Soldados da IA continuam verde-oliva.
 
 ### 3.5 Pausa
-- Continuar, Reiniciar missão, Menu principal.
+- Continuar, Reiniciar missão, **Áudio**, Menu principal (no treinamento, também Pular treinamento).
+- Em rede a partida não pausa: o menu por cima também tem **Áudio**.
+
+### 3.5.1 Áudio
+- Menu **ÁUDIO** no menu principal e na pausa (ESC / START): **Volume geral**, **Música**, **Efeitos** e
+  **Interface**, de 0 a 100% em passos de 5 (salvo em `[audio]` do progresso). Cada ajuste toca uma amostra.
+- Canais (`AudioServer`): Music, SFX e UI, todos no Master (`Sfx._make_buses`); curva quadrática no volume.
+- Música do menu: loop de 22,9 s em lá menor, 84 BPM (colchão, baixo em colcheias, arpejo com eco, bumbo e
+  chimbal), sintetizado por `tools/build_music.py` e normalizado no SoundCraft (ArtCraft) →
+  `assets/audio/music_menu.wav`. Toca nas telas de menu, seleção, briefing, rede e lobby; some com fade na partida.
+- O tiro do comandante ficou ~40% mais baixo (playtest de 2026-12-07: "o som do tiro está muito alto").
 
 ### 3.6 Resultado
 - Vitória/derrota, motivo, estatísticas (abates, matriarcas, ninhos, flores, tropas perdidas, tempo),
@@ -273,6 +285,11 @@ Recruta = o antigo Soldado ~7% mais fácil. Soldado ficou mais pressionado. Vete
 **Pressão por missão** (`settings.pressure` em `missions.gd`): multiplica a frequência das hordas desde o início, o
 crescimento por minuto e o menor intervalo, por dificuldade. Fortaleza Bastião (M5): Soldado ×1,3, Veterano ×1,5,
 Recruta sem mudança (playtest de 2026-11-20: a missão estava fácil nas duas dificuldades).
+
+**Alívio por missão** (`settings.ease` em `missions.gd`): multiplica o ritmo de nascimento (ninhos, hordas,
+matriarcas e cota de abates) e a escalada, e espaça as emboscadas, num nível de dificuldade. Missões 4, 5 e 6 no
+Veterano: ×0,85 (playtest de 2026-12-07: "muito hard"). Na sonda (bot parado no gerador, 3 sementes), a M4 passou
+de 46–51 s para 51–68 s de resistência e a M5 de 109–119 s para 127–139 s.
 
 **Escala por jogador** (`Bal.PLAYER_SCALE`): cada comandante a mais soma 1× ao enxame (ninhos, hordas e cota de
 abates) e ao limite de matriarcas vivas (3 por jogador) e à chance de matriarca nas hordas. Com 2 jogadores o enxame

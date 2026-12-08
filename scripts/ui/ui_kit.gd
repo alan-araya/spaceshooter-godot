@@ -42,6 +42,31 @@ static func theme() -> Theme:
 	t.set_color("font_outline_color", "Label", Color(0, 0, 0, 0.85))
 	t.set_constant("outline_size", "Label", 4)
 	t.set_stylebox("panel", "PanelContainer", _box(PANEL, METAL_HI, 2, 14))
+	# controles deslizantes (menu ÁUDIO): trilho escuro, parte cheia em âmbar, contorno âmbar quando em foco
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("15171b")
+	track.border_color = METAL_HI
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(3)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
+	var fill := track.duplicate() as StyleBoxFlat
+	fill.bg_color = AMBER.darkened(0.25)
+	var fill_hi := track.duplicate() as StyleBoxFlat
+	fill_hi.bg_color = AMBER
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = AMBER
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(4)
+	focus.expand_margin_left = 6
+	focus.expand_margin_right = 6
+	focus.expand_margin_top = 4
+	focus.expand_margin_bottom = 4
+	t.set_stylebox("slider", "HSlider", track)
+	t.set_stylebox("grabber_area", "HSlider", fill)
+	t.set_stylebox("grabber_area_highlight", "HSlider", fill_hi)
+	t.set_stylebox("focus", "HSlider", focus)
 	_theme = t
 	return t
 

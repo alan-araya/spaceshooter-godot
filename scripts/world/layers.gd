@@ -175,6 +175,21 @@ func _draw_shadows() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Vida do comandante nos pés: um segmento por ponto de vida, pequeno e discreto (verde, âmbar, vermelho).
+func _feet_hp(c: Vector2, hp: float, max_hp: float) -> void:
+	var n := maxi(1, roundi(max_hp))
+	var seg := 3.0
+	var gap := 1.0
+	var w := n * seg + (n - 1) * gap
+	var x0 := c.x - w * 0.5
+	var k := hp / maxf(max_hp, 0.001)
+	var col := Color("7dff6b") if k > 0.5 else (Color("ffc94a") if k > 0.34 else Color("ff5a5a"))
+	draw_rect(Rect2(x0 - 1.0, c.y - 1.0, w + 2.0, 4.0), Color(0, 0, 0, 0.55))
+	for i in n:
+		var full := float(i) + 0.5 < hp
+		draw_rect(Rect2(x0 + i * (seg + gap), c.y, seg, 2.0), col if full else Color(1, 1, 1, 0.14))
+
+
 func _draw_overlay() -> void:
 	var font := ThemeDB.fallback_font
 	# marcadores dos comandantes
@@ -189,6 +204,7 @@ func _draw_overlay() -> void:
 		draw_set_transform(p + Vector2(0, 2), 0.0, Vector2(1.0, 0.5))
 		draw_arc(Vector2.ZERO, 15.0, 0.0, TAU, 24, col, 2.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_feet_hp(p + Vector2(0, 13), c.hp, c.max_hp)
 		var top := p + Vector2(0, -44 + sin(world.time * 5.0) * 2.0)
 		draw_colored_polygon(PackedVector2Array([top + Vector2(-5, -6), top + Vector2(5, -6), top]), col)
 		draw_string_outline(font, top + Vector2(-9, -9), "P%d" % (c.pid + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))

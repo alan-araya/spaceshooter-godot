@@ -24,11 +24,11 @@ extends Node
 ##               variação e perda de pacotes não confiáveis) — para testar sem VPN
 ##   --nettable  deixa a tabela de jogadores (Tab) aberta, para screenshot
 ##   --room-server=URL   servidor de salas do modo online · --net-host-online (hospeda e imprime o código)
-##   --tutorial   abre direto a fase de treinamento (--tutorial-step=N começa no passo N) · --tutorial-offer
+##   --audio-menu   abre o menu ÁUDIO · --tutorial   abre direto a fase de treinamento (--tutorial-step=N começa no passo N) · --tutorial-offer
 ##     mostra a pergunta de primeira vez
 ##   --net-join-code=CÓDIGO   entra numa sala online · --net-relay força o relay TURN (teste) · --net-menu abre a tela de rede
 
-enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY }
+enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, AUDIO }
 
 const STEP := 1.0 / 60.0
 
@@ -51,6 +51,8 @@ var _client_outcome_t := 0.0
 var _overlay := false # menu de rede aberto sobre o jogo (a partida continua)
 var _last_ip := "127.0.0.1"
 var _loop_sim: World # --loopback: mundo-fantasma que simula
+var _audio_back := Callable() # para onde o menu ÁUDIO volta
+const AUDIO_LABELS := { master = "AUDIO_MASTER", music = "AUDIO_MUSIC", sfx = "AUDIO_SFX", ui = "AUDIO_UI" }
 var _log_t := 0.0
 
 
@@ -127,6 +129,9 @@ func _ready() -> void:
 	if args.has("tutorial"): # direto na fase de treinamento (testes e screenshots)
 		Game.mission_index = Missions.TUTORIAL_INDEX
 		start_mission()
+		return
+	if args.has("audio-menu"): # screenshot do menu ÁUDIO
+		show_audio(show_menu)
 		return
 	if args.has("tutorial-offer"):
 		show_tutorial_offer()
@@ -278,11 +283,15 @@ func show_menu() -> void:
 		show_menu()
 		_focus_index(4)
 	box.add_child(UiKit.button(L.t("MENU_GFX", {g = "@" + Game.GFX_LABELS[Game.gfx]}), cycle_gfx))
+	var audio_back := func() -> void:
+		show_menu()
+		_focus_index(5)
+	box.add_child(UiKit.button(L.t("MENU_AUDIO"), show_audio.bind(audio_back)))
 	box.add_child(UiKit.button(L.t("MENU_MANUAL"), show_manual.bind(show_menu, L.t("MANUAL_BACK_TO_MENU"))))
 	var cycle_lang := func() -> void:
 		Game.cycle_language()
 		show_menu()
-		_focus_index(6)
+		_focus_index(7)
 	box.add_child(UiKit.button(L.t("MENU_LANGUAGE", {name = Game.LANGUAGE_NAMES[Game.language]}), cycle_lang))
 	box.add_child(UiKit.button(L.t("MENU_QUIT"), func(): get_tree().quit()))
 	var foot := UiKit.label(L.t("MENU_FOOTER", {m = Game.merit_total}), 13, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER)
@@ -790,10 +799,75 @@ func show_pause() -> void:
 	var cont := UiKit.button(L.t("PAUSE_RESUME"), _resume)
 	box.add_child(cont)
 	box.add_child(UiKit.button(L.t("PAUSE_RESTART"), start_mission.bind(-1, -1)))
+	var back_pause := func() -> void:
+		show_pause()
+		_focus_index(2)
+	box.add_child(UiKit.button(L.t("MENU_AUDIO"), show_audio.bind(back_pause)))
 	if _is_tutorial():
 		box.add_child(UiKit.button(L.t("TUT_SKIP"), _skip_tutorial))
 	box.add_child(UiKit.button(L.t("PAUSE_MAIN_MENU"), show_menu))
 	cont.grab_focus.call_deferred()
+
+
+## Menu ÁUDIO: volume geral, música, efeitos do jogo e interface (0–100%, salvo). Abre pelo menu principal,
+## pela pausa (ESC) e, em rede, pelo menu por cima da partida (keep_screen: a partida continua rodando).
+func show_audio(back: Callable, keep_screen: bool = false) -> void:
+	_audio_back = back
+	if not keep_screen:
+		screen = Screen.AUDIO
+	var root := _screen_root(0.6 if world != null else 0.0)
+	if world == null:
+		_background(root)
+	if keep_screen:
+		_overlay = true # em rede: o menu fica por cima e a partida continua
+	var box := _center_box(root)
+	var v := _panel(box, 680)
+	v.add_child(UiKit.label(L.t("AUDIO_TITLE"), 34, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
+	var first: HSlider = null
+	for key in Game.VOLUME_KEYS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		v.add_child(row)
+		var lab := UiKit.label(L.t(AUDIO_LABELS[key]), 18)
+		lab.custom_minimum_size = Vector2(230, 0)
+		row.add_child(lab)
+		var s := HSlider.new()
+		s.min_value = 0
+		s.max_value = 100
+		s.step = 5
+		s.value = roundf(float(Game.volume[key]) * 100.0)
+		s.custom_minimum_size = Vector2(300, 30)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		s.focus_mode = Control.FOCUS_ALL
+		row.add_child(s)
+		var pct := UiKit.label("%d%%" % int(s.value), 18, UiKit.AMBER)
+		pct.custom_minimum_size = Vector2(70, 0)
+		row.add_child(pct)
+		s.value_changed.connect(func(val: float) -> void:
+			Game.volume[key] = val / 100.0
+			pct.text = "%d%%" % int(val)
+			Sfx.apply_volumes()
+			# amostra do canal, para ouvir o nível
+			if key == "sfx" or key == "master":
+				Sfx.play("shot")
+			elif key == "ui":
+				Sfx.play("ui_move"))
+		s.focus_entered.connect(func(): Sfx.play("ui_move"))
+		if first == null:
+			first = s
+	v.add_child(UiKit.label(L.t("AUDIO_HELP"), 14, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UiKit.button(L.t("BACK"), _close_audio, 680))
+	first.grab_focus.call_deferred()
+
+
+func _close_audio() -> void:
+	Game.save()
+	var back := _audio_back
+	_audio_back = Callable()
+	if back.is_valid():
+		back.call()
+	else:
+		show_menu()
 
 
 ## Em rede a partida não pausa: só abre um menu por cima.
@@ -804,6 +878,7 @@ func _show_net_overlay() -> void:
 	box.add_child(UiKit.label(L.t("NETPAUSE_TITLE"), 28, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
 	var back := UiKit.button(L.t("NETPAUSE_BACK"), _clear_ui)
 	box.add_child(back)
+	box.add_child(UiKit.button(L.t("MENU_AUDIO"), show_audio.bind(_show_net_overlay, true)))
 	if Net.is_host():
 		box.add_child(UiKit.button(L.t("NETPAUSE_END"), Net.back_to_lobby))
 	box.add_child(UiKit.button(L.t("NETPAUSE_LEAVE"), show_net_menu.bind("")))
@@ -907,6 +982,8 @@ func _physics_process(_delta: float) -> void:
 			world.debug_kill_nests()
 	elif screen == Screen.PAUSED and Input.is_action_just_pressed("pause"):
 		_resume()
+	elif screen == Screen.AUDIO and Input.is_action_just_pressed("pause") and world != null:
+		_close_audio() # START no controle volta para a pausa
 
 
 ## Jogo local ou HOST: lê comandos, simula e (host) envia estado + eventos.
@@ -1012,6 +1089,9 @@ func _watch_damage() -> void:
 
 
 func _process(delta: float) -> void:
+	# música só nas telas de menu (fora da partida, da pausa e do resultado)
+	Sfx.set_music(screen in [Screen.MENU, Screen.SELECT, Screen.BRIEFING, Screen.NET_MENU, Screen.LOBBY]
+		or (screen == Screen.AUDIO and world == null))
 	if replica != null and world != null and screen in [Screen.PLAYING, Screen.RESULT]:
 		replica.render(delta)
 	if world != null and screen == Screen.PLAYING:
@@ -1071,6 +1151,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			show_menu()
 		elif screen == Screen.NET_MENU:
 			show_menu()
+		elif screen == Screen.AUDIO:
+			_close_audio()
 
 
 ## Screenshot de todas as missões numa execução só (comparar antes/depois sem abrir seis janelas).

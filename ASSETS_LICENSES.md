@@ -10,6 +10,7 @@
 | `assets/ui/tutorial_*.png` (ilustrações do manual de campo) | Gerados por IA (Codex / gpt-image) com os prompts em `art_src/codex/tutorial/`; reduzidos por `tools/process_art.py tutorial` | Criação própria do projeto. |
 | `assets/ui/support_icons.png` (ícones da barra de apoio) | Gerados por IA (Codex / gpt-image) com prompt original; fonte em `art_src/codex/support_bar/`; recortados por `tools/process_art.py support_bar` e reduzidos no PhotoCraft (ArtCraft, `image.imageSize`) | Criação própria do projeto. |
 | Efeitos sonoros | Sintetizados em tempo de execução por `autoload/sfx.gd` | Criação própria. |
+| `assets/audio/music_menu.wav` (música do menu) | Sintetizada por `tools/build_music.py` (fonte em `art_src/audio/music_menu_raw.wav`) e normalizada no SoundCraft (ArtCraft, `convert --normalize`) | Criação própria. Sem amostras de terceiros. |
 | `addons/webrtc_native/` (WebRTC do modo online) | Extensão oficial [godotengine/webrtc-native](https://github.com/godotengine/webrtc-native) 1.2.2, só as DLLs de Windows x86_64 | MIT; inclui libdatachannel, libjuice (MPL-2.0), usrsctp, libsrtp, mbedtls e plog: licenças em `addons/webrtc_native/LICENSE.*`. |
 | Fonte da interface | Fonte padrão do Godot (embutida no motor) | Licença do Godot (MIT) / Open Sans e Noto (OFL). |
 

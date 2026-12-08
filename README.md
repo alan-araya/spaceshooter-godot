@@ -182,7 +182,8 @@ godot --path . -- --mission=4 --autostart --players=2 --difficulty=dificil
 
 - `--mission=N` vai direto ao briefing da missão N; com `--autostart` pula o briefing.
 - `--unlockall` libera todas as missões na seleção.
-- `--lang=ja` escolhe o idioma; `--manual=N` abre o manual de campo na página N.
+- `--lang=ja` escolhe o idioma; `--manual=N` abre o manual de campo na página N; `--audio-menu` abre o menu
+  ÁUDIO.
 - `--tutorial` abre direto o treinamento (`--tutorial-step=N` começa no passo N); `--tutorial-offer` mostra a
   pergunta de primeira vez.
 - `--gfx=alto|medio|baixo` escolhe a qualidade gráfica só nesta execução; `--seed=N` fixa a semente da missão.
