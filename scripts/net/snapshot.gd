@@ -9,10 +9,11 @@ extends RefCounted
 ## Cada projétil leva o dono (comandante 0..3 ou nenhum), para o cliente trocar os próprios tiros pelos
 ## que ele mesmo desenha na hora.
 
-enum T { SOLDIER = 1, ROBOT, BUG, LARVA, MOTHER, NEST, HEART, FLOWER, PICKUP, BUGGY, DROPSHIP }
+enum T { SOLDIER = 1, ROBOT, BUG, LARVA, MOTHER, NEST, HEART, FLOWER, PICKUP, BUGGY, DROPSHIP, SENTINEL }
 
-const BUG_T := { "bug": T.BUG, "larva": T.LARVA, "mother": T.MOTHER }
-const KIND_OF := { T.BUG: "bug", T.LARVA: "larva", T.MOTHER: "mother", T.NEST: "nest", T.HEART: "heart" }
+const BUG_T := { "bug": T.BUG, "larva": T.LARVA, "mother": T.MOTHER, "sentinel": T.SENTINEL }
+const KIND_OF := { T.BUG: "bug", T.LARVA: "larva", T.MOTHER: "mother", T.NEST: "nest", T.HEART: "heart",
+	T.SENTINEL: "sentinel" }
 const PICKS := ["reinforce", "airstrike", "robot", "flame", "plasma", "grenades"]
 const WEAPONS := ["mg", "flame", "plasma"]
 const PROJ := ["bullet", "shell", "flame", "plasma", "spit"]
@@ -92,6 +93,8 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 		b.put_u8(c.grenades)
 		b.put_u8(maxi(0, Bal.ORDERS.find(c.order)))
 		b.put_u16(int(acks.get(c.pid, 0)) & 0xffff)
+		b.put_u8(c.sandbag_kits)
+		b.put_u8(_u8(c.build_t * 100.0))
 
 	# entidades com uid
 	var n := 0
@@ -115,8 +118,10 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 		_head(b, r.uid, T.ROBOT, r.position)
 		b.put_u8(_a8(r.face))
 		b.put_u8(_a8(r.turret))
-		b.put_u8(1 if r.flash > 0.0 else 0)
+		b.put_u8((1 if r.flash > 0.0 else 0) | (2 if r.held else 0))
 		b.put_u8(_ratio(r.hp, r.max_hp))
+		b.put_u8(r.pid)
+		b.put_u8(maxi(0, Bal.ORDERS.find(r.order)))
 	for g in w.bugs:
 		if g.dead:
 			continue
@@ -133,6 +138,8 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 			bf |= 8
 		if g.charge_t > 0.0:
 			bf |= 16
+		if g.awake:
+			bf |= 32
 		b.put_u8(bf)
 		b.put_u8(int(g.walk_t * 4.0) % 256)
 		b.put_u8(_u8(g.attacking * 100.0))
@@ -172,6 +179,7 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 	if gen != null:
 		b.put_u16(clampi(roundi(gen.hp * 10.0), 0, 65535))
 		b.put_u8((1 if gen.dead else 0) | (2 if gen.flash > 0.0 else 0))
+		_put_pos(b, gen.position) # o comboio anda (objetivo "escort")
 	b.put_u8(1 if w.crystal != null else 0)
 	if w.crystal != null:
 		_put_pos(b, w.crystal.p)
@@ -279,6 +287,8 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 		c.grenades = b.get_u8()
 		c.order = Bal.ORDERS[mini(b.get_u8(), Bal.ORDERS.size() - 1)]
 		c.ack = b.get_u16()
+		c.kits = b.get_u8()
+		c.build = b.get_u8() / 100.0
 		cmds.append(c)
 	s.cmds = cmds
 
@@ -302,9 +312,13 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 			T.ROBOT:
 				e.face = _ang(b.get_u8())
 				e.turret = _ang(b.get_u8())
-				e.flash = (b.get_u8() & 1) != 0
+				var rf := b.get_u8()
+				e.flash = (rf & 1) != 0
+				e.held = (rf & 2) != 0
 				e.hp = b.get_u8() / 255.0
-			T.BUG, T.LARVA, T.MOTHER:
+				e.pid = b.get_u8()
+				e.order = Bal.ORDERS[mini(b.get_u8(), Bal.ORDERS.size() - 1)]
+			T.BUG, T.LARVA, T.MOTHER, T.SENTINEL:
 				e.face = _ang(b.get_u8())
 				var bf := b.get_u8()
 				e.moving = (bf & 1) != 0
@@ -312,6 +326,7 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 				e.frenzy = (bf & 4) != 0
 				e.spitter = (bf & 8) != 0
 				e.charge = (bf & 16) != 0
+				e.awake = (bf & 32) != 0
 				e.walk = b.get_u8() / 4.0
 				e.attack = b.get_u8() / 100.0
 				e.emerge = b.get_u8() / 100.0
@@ -341,7 +356,7 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 	if b.get_u8() == 1:
 		var hp := b.get_u16() / 10.0
 		var gf := b.get_u8()
-		s.gen = { hp = hp, dead = (gf & 1) != 0, flash = (gf & 2) != 0 }
+		s.gen = { hp = hp, dead = (gf & 1) != 0, flash = (gf & 2) != 0, p = _get_pos(b) }
 	s.crystal = null
 	if b.get_u8() == 1:
 		var cp := _get_pos(b)

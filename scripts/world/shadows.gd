@@ -47,7 +47,7 @@ func tick() -> void:
 
 
 ## Sombra de um bloco de base `r` (no chão) e altura `h`: a base, a base deslocada e o que há entre elas.
-func _prism(r: Rect2, h: float) -> void:
+func _prism(r: Rect2, h: float, canvas: CanvasItem = null) -> void:
 	var s := dir * (length * h)
 	var pts := PackedVector2Array([
 		r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y),
@@ -55,7 +55,7 @@ func _prism(r: Rect2, h: float) -> void:
 	var hull := Geometry2D.convex_hull(pts)
 	if hull.size() > 3:
 		hull.resize(hull.size() - 1) # o último ponto repete o primeiro
-		statics.draw_colored_polygon(hull, Color.BLACK)
+		(canvas if canvas != null else statics).draw_colored_polygon(hull, Color.BLACK)
 
 
 func _draw_statics() -> void:
@@ -77,7 +77,7 @@ func _draw_statics() -> void:
 			if k == 2:
 				_contact(r, cy)
 	var gen = world.generator
-	if gen != null and not gen.dead:
+	if gen != null and not gen.dead and world.convoy_path.is_empty(): # o do comboio anda: vai em _draw_units
 		_prism(Rect2(gen.position + Vector2(-26, -12), Vector2(52, 24)), 17.0)
 		_prism(Rect2(gen.position + Vector2(-7, -7), Vector2(14, 14)), 27.0)
 	for tu in world.turrets:
@@ -124,8 +124,12 @@ func _draw_units() -> void:
 	for rb in world.robots:
 		_flat(rb, d * 12.0)
 	for b in world.bugs:
-		_flat(b, d * (14.0 if b.kind == "mother" else 6.0))
+		_flat(b, d * (14.0 if b.kind == "mother" else (9.0 if b.kind == "sentinel" else 6.0)))
 	units.draw_set_transform_matrix(Transform2D.IDENTITY)
+	var gen = world.generator
+	if gen != null and not gen.dead and not world.convoy_path.is_empty():
+		_prism(Rect2(gen.position + Vector2(-30, -12), Vector2(60, 28)), 12.0, units)
+		_prism(Rect2(gen.position + Vector2(-7, -7), Vector2(14, 14)), 27.0, units)
 
 
 ## Sprite "em pé" (soldado, ninho): a silhueta deita no chão a partir dos pés, na direção da sombra.

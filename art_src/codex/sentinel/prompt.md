@@ -1,0 +1,6 @@
+Create ONE image, 1536x1024, saved as sentinel_sheet.png. Background: flat solid pure magenta #FF00FF everywhere around the sprites (no gradient, no floor).
+Late-1990s PC real-time-tactics pixel art: crisp hand-placed pixels, no anti-aliasing, 1-pixel dark outline around each sprite, limited warm saturated palette, light from the top-left. Original designs only. No text, no letters, no logos, no UI, no watermark, no drop shadow on the background.
+Two game sprites side by side, left half and right half, same scale, each about 620 px wide, centered in its half.
+Subject: an original alien arachnid "sentinel", seen from DIRECTLY ABOVE (top-down), head pointing to the RIGHT. Same family as a sand-beige chitin spider (chitin colors #E8D2A6, #C9A97A, #8A6A44) with pink-magenta eyes and leg joints (#E05AC8), but bigger and bulkier: a heavy armored carapace and a swollen dark-purple acid sac on the abdomen with glowing green (#7CFF5A) veins, two thick mandibles made for spitting.
+LEFT sprite = DORMANT: legs folded tight under the body, curled into a compact low dome, eyes closed and dim, colors slightly desaturated, a thin crust of dust on the back.
+RIGHT sprite = AWAKE: reared up, all 8 legs spread wide and planted, mandibles open, a drop of glowing green acid at the mouth, eyes bright magenta, acid sac glowing.

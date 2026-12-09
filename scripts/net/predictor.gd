@@ -115,7 +115,8 @@ func render(dt: float) -> void:
 		var p: Vector2 = pr.p
 		if pr.life <= 0.0 or p.x < -16.0 or p.y < -16.0 or p.x > Bal.WORLD_W + 16.0 or p.y > Bal.WORLD_H + 16.0:
 			continue
-		if g.kind_at(p) == Grid.ROCK:
+		var kp := g.kind_at(p)
+		if kp == Grid.ROCK or kp == Grid.WEB:
 			continue
 		if pr.kind == "bullet" and _touches_bug(p):
 			continue # o acerto de verdade (gosma, dano) vem do host

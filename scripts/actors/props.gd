@@ -1,7 +1,8 @@
 class_name Prop
 extends Node2D
 ## Objetos de cenário e de missão que não são unidades com IA:
-## flor, pickup, muro/portão, gerador, relé. Desenhados por sprite (Art) ou procedural (_draw).
+## flor, pickup, muro/portão (e sacos de areia), teia, gerador, relé, altar. Desenhados por sprite (Art) ou
+## procedural (_draw).
 
 ## Altura do muro em px na tela (o topo é desenhado deslocado para cima; a face frontal tem essa altura).
 const WALL_H := 18.0
@@ -24,6 +25,7 @@ var life := -1.0
 # muro
 var cell := -1
 var lamp := false # poste de luz neste trecho (Lighting escolhe os cantos)
+var sandbag := false # saco de areia montado (settings.sandbags): mesma forma do muro, outra textura
 var _state := -1 # o muro só se redesenha quando isto muda
 # gerador
 var hp := 1.0
@@ -42,6 +44,8 @@ var target = null
 var sprite: Sprite2D
 var gun: Sprite2D # metralhadora de ponto: a arma gira sobre a base
 var glow_sprite: Sprite2D # partes que emitem luz (gerador, relé)
+var _tread := 0.0 # comboio: esteiras andando (só visual, lê a posição)
+var _last_pos := Vector2.INF
 
 
 func setup_flower(w: World, x: Vector2, bloom: float) -> void:
@@ -92,6 +96,36 @@ func setup_generator(w: World, x: Vector2) -> void:
 	Art.apply(sprite, "generator")
 	glow_sprite = Art.emissive("generator")
 	add_child(glow_sprite)
+
+
+## Teia 'w' (célula `i`): rente ao chão, o quadro acompanha a vida (inteira, rasgada, em farrapos); a linha da folha
+## (uma de 3 variações) sai da célula, para teias vizinhas não ficarem iguais.
+func setup_web(w: World, x: Vector2, i: int) -> void:
+	world = w
+	kind = "web"
+	position = x
+	cell = i
+	r = Bal.TILE * 0.5
+	sprite = Sprite2D.new()
+	add_child(sprite)
+	Art.apply(sprite, "web")
+
+
+## Altar 'K' com o cristal (quadro 0); vazio depois que o cristal sai (quadro 1).
+func setup_altar(w: World, x: Vector2) -> void:
+	world = w
+	kind = "altar"
+	position = x
+	r = 14.0
+	sprite = Sprite2D.new()
+	add_child(sprite)
+	Art.apply(sprite, "altar")
+
+
+## O cristal ainda está no altar? (lê só o estado do cristal: vale no host e no cliente)
+func altar_full() -> bool:
+	var cr = world.crystal
+	return cr != null and not cr.carried and cr.p.distance_to(position) < 4.0
 
 
 func setup_turret(w: World, x: Vector2) -> void:
@@ -185,6 +219,11 @@ func sync_visual() -> void:
 				_state = st
 				queue_redraw()
 		"generator":
+			if not world.convoy_path.is_empty():
+				if _last_pos != Vector2.INF:
+					_tread += position.distance_to(_last_pos)
+				_last_pos = position
+				queue_redraw()
 			var pulse := 0.75 + 0.25 * sin(t * 4.0)
 			glow_sprite.visible = not dead
 			glow_sprite.modulate = Color(pulse, pulse, pulse)
@@ -194,6 +233,16 @@ func sync_visual() -> void:
 				sprite.self_modulate = Color(1.9, 0.9, 0.85) if flash > 0.0 else Color.WHITE
 		"turret":
 			gun.rotation = aim
+		"web":
+			var g2 := world.grid
+			var k2: float = g2.hp[cell] / maxf(g2.max_hp[cell], 0.001)
+			var row: int = (cell * 7 + cell / g2.cols) % 3
+			sprite.frame = row * 3 + (0 if k2 > 0.67 else (1 if k2 > 0.34 else 2))
+			sprite.self_modulate = Color(1.6, 1.6, 1.5) if flash > 0.0 else Color.WHITE
+			if flash > 0.0:
+				flash -= 1.0 / 60.0
+		"altar":
+			sprite.frame = 0 if altar_full() else 1
 		"switch":
 			glow_sprite.modulate = Color(0.45, 1.0, 0.4) if active else Color(1.0, 0.35, 0.28)
 			queue_redraw()
@@ -205,6 +254,25 @@ func _draw() -> void:
 			_draw_wall()
 		"switch":
 			_draw_switch()
+		"generator":
+			if world != null and not world.convoy_path.is_empty() and not dead:
+				_draw_treads()
+
+
+## Comboio: plataforma de esteiras embaixo do gerador (desenhada por código; as sapatas correm com o movimento).
+func _draw_treads() -> void:
+	var ink := Color(0.07, 0.06, 0.06)
+	draw_rect(Rect2(-30, -4, 60, 24), Color(0.22, 0.22, 0.24))
+	draw_rect(Rect2(-30, -4, 60, 24), ink, false, 1.0)
+	for row in [-9.0, 15.0]:
+		var band := Rect2(-34, row, 68, 9)
+		draw_rect(band, Color(0.13, 0.12, 0.12))
+		var off := fmod(_tread, 6.0)
+		var x := band.position.x + off
+		while x < band.end.x:
+			draw_rect(Rect2(x, band.position.y + 1, 2, band.size.y - 2), Color(0.32, 0.31, 0.3))
+			x += 6.0
+		draw_rect(band, ink, false, 1.0)
 
 
 func _wall_at(cx: int, cy: int) -> bool:
@@ -224,7 +292,7 @@ func _draw_wall() -> void:
 		hpk = g.hp[cell] / g.max_hp[cell]
 	var ts := float(Bal.TILE)
 	var hs := ts * 0.5
-	var tex := Art.lit("walls")
+	var tex := Art.lit("sandbags" if sandbag else "walls")
 	var gate := kind == "gate"
 	var top := Rect2(-hs, -hs - WALL_H, ts, ts)
 	var front := Rect2(-hs, hs - WALL_H, ts, WALL_H)
@@ -256,7 +324,7 @@ func _draw_wall() -> void:
 	if not e:
 		draw_rect(Rect2(top.end.x - 1.0, top.position.y, 1.0, ts), ink)
 		draw_rect(Rect2(top.end.x - 3.0, top.position.y + 1.0, 2.0, ts - 1.0), Color(0, 0, 0, 0.30))
-	if lamp:
+	if lamp and not sandbag:
 		# poste: o brilho da lâmpada é desenhado pelo Lighting
 		draw_rect(Rect2(-1.0, -WALL_H - 14.0, 2.0, 14.0), Color("23262b"))
 		draw_rect(Rect2(-4.0, -WALL_H - 17.0, 8.0, 3.0), Color("2f333a"))

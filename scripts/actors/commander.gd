@@ -15,6 +15,11 @@ var order := "normal"
 var respawn_timer := 0.0
 var god := false
 var disconnected := false # rede: jogador saiu
+# sacos de areia (settings.sandbags): kits, recarga e montagem em andamento
+var sandbag_kits := 0
+var kit_t := 0.0
+var build_t := 0.0 # > 0: montando (parado); mexer cancela
+var build_cells: Array = []
 
 # entrada do frame (preenchida pelo World a partir do InputSetup)
 var in_move := Vector2.ZERO
@@ -24,6 +29,7 @@ var in_grenade := false
 var in_order_next := false
 var in_order_set := ""
 var in_support := "" # pedido da barra de apoio neste quadro (chave de Bal.SUPPORT)
+var in_build := false # pedido de montar sacos de areia neste quadro
 
 
 func setup(w: World, player_id: int) -> void:
@@ -34,6 +40,8 @@ func setup(w: World, player_id: int) -> void:
 	max_hp = Bal.COMMANDER.hp
 	hp = max_hp
 	grenades = Bal.COMMANDER.start_grenades
+	if w.settings.get("sandbags", false):
+		sandbag_kits = Bal.SANDBAG.start_kits
 	invuln = Bal.TROOPS.respawn_invuln
 	face = -PI / 2.0
 	Art.apply(visual, "soldier")
@@ -64,8 +72,29 @@ func tick(dt: float) -> void:
 	elif in_order_set != "" and in_order_set != order:
 		world.set_order(self, in_order_set)
 
+	# sacos de areia: kits voltam com o tempo; a montagem leva build_time parado
+	if world.settings.get("sandbags", false):
+		if sandbag_kits < int(Bal.SANDBAG.max_kits):
+			kit_t += dt
+			if kit_t >= float(Bal.SANDBAG.recharge):
+				kit_t = 0.0
+				sandbag_kits += 1
+		else:
+			kit_t = 0.0
+		if in_build:
+			world.sandbag_request(self)
+		if build_t > 0.0:
+			if moving:
+				build_t = 0.0 # andou: desistiu de montar
+				build_cells = []
+			else:
+				build_t -= dt
+				if build_t <= 0.0:
+					build_t = 0.0
+					world.place_sandbags(self)
+
 	# tiro na direção em que está virado
-	if in_fire and fire_cd <= 0.0 and not carrying:
+	if in_fire and fire_cd <= 0.0 and not carrying and build_t <= 0.0:
 		var wp: Dictionary = Bal.WEAPONS[weapon]
 		fire_cd = wp.interval
 		world.event_owner = pid
@@ -96,6 +125,7 @@ func tick(dt: float) -> void:
 	in_order_set = ""
 	in_grenade = false
 	in_support = ""
+	in_build = false
 
 
 static func shot_sound(weapon_key: String) -> String:
