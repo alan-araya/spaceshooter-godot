@@ -3,7 +3,8 @@ extends Node
 
 const SAVE_PATH := "user://enxame2199.cfg"
 
-var players := 1
+var players := 1 # jogadores neste PC na partida (1 em SINGLEPLAYER, local_players no co-op)
+var local_players := 2 # escolha do co-op neste PC (MULTIPLAYER), 2 a 4
 var difficulty := "normal"
 var mission_index := 0
 var merit_total := 0
@@ -51,6 +52,7 @@ func load_save() -> void:
 	load_progress(cfg)
 
 	players = cfg.get_value("options", "players", 1)
+	local_players = clampi(int(cfg.get_value("options", "local_players", maxi(2, players))), 2, 4)
 	difficulty = cfg.get_value("options", "difficulty", "normal")
 	gfx = clampi(cfg.get_value("options", "gfx", 2), 0, 2)
 	tutorial_seen = cfg.get_value("progress", "tutorial_seen", false)
@@ -88,6 +90,7 @@ func save() -> void:
 	cfg.set_value("progress", "completed", completed)
 	cfg.set_value("progress", "unlocked_ids", unlocked_ids)
 	cfg.set_value("options", "players", players)
+	cfg.set_value("options", "local_players", local_players)
 	cfg.set_value("options", "difficulty", difficulty)
 	cfg.set_value("options", "gfx", gfx)
 	cfg.set_value("progress", "tutorial_seen", tutorial_seen)

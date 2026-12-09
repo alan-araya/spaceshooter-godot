@@ -69,6 +69,7 @@ var extract_left := -1.0 # settings.extraction_wait: segundos até a nave chegar
 var extract_done := false
 var _ship_sent := false
 var waves_calm := false # settings.hordes.waves: entre duas ondas
+var mother_wave_t := 0.0 # settings.hordes.mothers: tempo até a próxima matriarca pelas laterais
 var sentinel_toast_at := -99.0
 var webs := {} # índice da célula -> Prop (teia 'w')
 var web_broken := {} # índice -> quando caiu (settings.webs_regrow)
@@ -1738,6 +1739,8 @@ func _hordes_active() -> bool:
 		return false
 	if crystal_taken_at >= 0.0 and settings.hordes.has("after_crystal"):
 		return true
+	if settings.hordes.get("always", false): # a missão inteira, com ou sem ninhos
+		return true
 	return _is_defense() or not nests.is_empty()
 
 
@@ -1754,6 +1757,7 @@ func _update_hordes(dt: float) -> void:
 			toast("TOAST_HIVE_RAGE", Color("ff5a5a"))
 			sfx("alarm", Bal.WORLD_W * 0.5)
 		hz = hz.merged(hz.after_nests, true)
+	var started: bool = time >= float(hz.start)
 	if hz.has("after_crystal") and crystal_taken_at >= 0.0:
 		hz = hz.merged(hz.after_crystal, true)
 		if hz.has("waves"): # ondas com pausa: a calma é a hora de montar o perímetro
@@ -1768,9 +1772,10 @@ func _update_hordes(dt: float) -> void:
 					horde_timer = minf(horde_timer, 0.4)
 			if calm:
 				return
-		if time - crystal_taken_at < float(hz.start):
-			return
-	elif time < hz.start:
+		started = time - crystal_taken_at >= float(hz.start)
+	if hz.has("mothers"):
+		_update_mother_waves(hz.mothers, dt)
+	if not started:
 		return
 	horde_timer -= dt
 	if horde_timer > 0.0:
@@ -1782,7 +1787,11 @@ func _update_hordes(dt: float) -> void:
 	var groups: int = int(hz.get("groups", 1)) # grupos por onda, cada um por uma borda sorteada
 	for gi in groups:
 		var n := roundi(rng.randi_range(hz.size_min, hz.size_max) * sqrt(growth))
-		var p := _edge_spawn_point(hz.edges)
+		var p := Vector2.INF
+		if hz.has("spots") and rng.randf() < float(hz.get("spot_share", 0.5)):
+			p = _spot_spawn_point(hz.spots) # tocas dentro do mapa (ex.: em volta do cristal do Templo)
+		if p == Vector2.INF:
+			p = _edge_spawn_point(hz.edges)
 		if p == Vector2.INF:
 			continue
 		var mchance: float = float(hz.get("mother_chance", 0.0)) * (1.0 + float(Bal.PLAYER_SCALE.mothers) * (commanders.size() - 1))
@@ -1792,6 +1801,49 @@ func _update_hordes(dt: float) -> void:
 	if time - horde_toast_at > 30.0: # com hordas contínuas, avisar a cada 30 s e não a cada horda
 		horde_toast_at = time
 		toast("TOAST_HORDE", Color("ff9f43"))
+
+
+## settings.hordes.mothers = { start, interval, after, edges, escort }: uma matriarca com escolta chega por uma das
+## bordas a cada `interval` s (`after` depois do alarme do cristal), se a colmeia ainda tiver vaga de matriarca.
+func _update_mother_waves(mw: Dictionary, dt: float) -> void:
+	if time < float(mw.get("start", 60.0)):
+		return
+	mother_wave_t -= dt
+	if mother_wave_t > 0.0:
+		return
+	var iv: float = float(mw.get("after", mw.interval)) if crystal_taken_at >= 0.0 else float(mw.interval)
+	mother_wave_t = iv / maxf(0.1, pressure) * rng.randf_range(0.85, 1.15)
+	if mothers.size() >= mother_cap:
+		return
+	var p := _edge_spawn_point(String(mw.get("edges", "ns")))
+	if p == Vector2.INF:
+		return
+	ambushes.append({ p = p, t = Bal.HORDES.warn_time * 1.5, n = int(mw.get("escort", 3)) + 1, done = false, edge = true, mother = true })
+	toast("TOAST_MOTHER_WAVE", Color("ff7ae0"))
+
+
+## Ponto de horda numa das tocas `spots` ([[x, y], ...]) que esteja livre e longe dos humanos.
+func _spot_spawn_point(spots: Array) -> Vector2:
+	var humans := humans_alive()
+	var order: Array = spots.duplicate()
+	for i in range(order.size() - 1, 0, -1): # embaralha com a semente da missão
+		var j := rng.randi_range(0, i)
+		var tmp = order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	for sp in order:
+		var c := Vector2i(int(sp[0]), int(sp[1]))
+		if not grid.is_walkable_cell(c.x, c.y, Grid.MODE_BUG):
+			continue
+		var p := grid.center(c.x, c.y)
+		var close := false
+		for h in humans:
+			if h.position.distance_to(p) < 140.0:
+				close = true
+				break
+		if not close:
+			return p
+	return Vector2.INF
 
 
 ## Ponto de chegada de horda numa das bordas permitidas ("n", "s", "e", "w"), longe dos humanos.
@@ -1813,8 +1865,8 @@ func _edge_spawn_point(edges: String) -> Vector2:
 	var cands: Array = []
 	for c0 in all:
 		var i0 := grid.idx(c0.x, c0.y)
-		if (grid.kind[i0] == Grid.GROUND or grid.kind[i0] == Grid.WEB) and grid.deco[i0] != 95:
-			cands.append(c0)
+		if (grid.kind[i0] == Grid.GROUND or grid.kind[i0] == Grid.WEB) and grid.deco[i0] != 95 and ff_bug.dist[i0] < INF:
+			cands.append(c0) # só onde dá para chegar aos humanos (bolsões fechados da borda não servem)
 	var humans := humans_alive()
 	for tries in 30:
 		if cands.is_empty():

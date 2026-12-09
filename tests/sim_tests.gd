@@ -23,12 +23,14 @@ func run(m: Node) -> void:
 				_probe_retrieve(id2, dk2, 31 + k2, int(main.args.get("probe-players", "1")))
 		get_tree().quit(0)
 		return
-	if main.args.has("only"): # -- --test --only=webs,sandbags: só esses _test_<nome>
+	if main.args.has("only"): # -- --test --only=webs,sandbags: só esses _test_<nome> (e a sonda, se pedida)
 		for nm in String(main.args.only).split(","):
 			if has_method("_test_" + nm):
 				call("_test_" + nm)
 			else:
 				failures.append("--only: _test_%s não existe" % nm)
+		if main.args.has("probe"):
+			_run_probes()
 		print("=== %d ok, %d falhas ===" % [passes, failures.size()])
 		for f in failures:
 			print("FALHA: ", f)
@@ -53,9 +55,11 @@ func run(m: Node) -> void:
 	_test_convoy()
 	_test_webs()
 	_test_tank_orders()
+	_test_tank_reach_caves()
 	_test_sentinels()
 	_test_sandbags()
 	_test_crystal_altar()
+	_test_temple_hordes()
 	_test_progress_migration()
 	_test_audio_buses()
 	_test_continue_squad()
@@ -79,20 +83,24 @@ func run(m: Node) -> void:
 	_test_stuck_bug()
 	_test_order_radius()
 	if main.args.has("probe"):
-		# --probe (m3, m4, m5) ou --probe=m5; --probe-diff=facil|normal|dificil; --probe-seeds=3
-		var ids: Array = ["m3", "m4", "m5"] if main.args.probe == "1" else String(main.args.probe).split(",")
-		var dk: String = main.args.get("probe-diff", "normal")
-		var np := int(main.args.get("probe-players", "1"))
-		var kill_at := float(main.args.get("probe-kill-nests", "-1")) # destrói os ninhos neste segundo (fase sem ninhos)
-		var seeds := int(main.args.get("probe-seeds", "1"))
-		for id in ids:
-			for k in seeds:
-				_probe_defense(id, dk, 21 + k, np, kill_at)
+		_run_probes()
 	_test_stress()
 	print("=== %d ok, %d falhas ===" % [passes, failures.size()])
 	for f in failures:
 		print("FALHA: ", f)
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+## --probe (m3, m4, m5) ou --probe=m5; --probe-diff=facil|normal|dificil; --probe-seeds=3
+func _run_probes() -> void:
+	var ids: Array = ["m3", "m4", "m5"] if main.args.probe == "1" else String(main.args.probe).split(",")
+	var dk: String = main.args.get("probe-diff", "normal")
+	var np := int(main.args.get("probe-players", "1"))
+	var kill_at := float(main.args.get("probe-kill-nests", "-1")) # destrói os ninhos neste segundo (fase sem ninhos)
+	var seeds := int(main.args.get("probe-seeds", "1"))
+	for id in ids:
+		for k in seeds:
+			_probe_defense(id, dk, 21 + k, np, kill_at)
 
 
 func _main_args() -> Dictionary:
@@ -684,22 +692,22 @@ func _test_sentinels() -> void:
 	var hp0: float = sc.hp
 	w3.damage_enemy(sc, 1.0)
 	check(absf(hp0 - sc.hp - Bal.SENTINEL.sleep_damage) < 0.01 and sc.awake, "sentinela: dano dormindo não dobrou ou não acordou")
-	# muro barra o cuspe
+	# o cuspe da sentinela atravessa muro e rocha
 	w3.grid.kind[w3.grid.idx(12, 10)] = Grid.WALL
 	w3.grid.hp[w3.grid.idx(12, 10)] = 40.0
+	w3.grid.kind[w3.grid.idx(12, 9)] = Grid.ROCK
+	w3.grid.kind[w3.grid.idx(12, 11)] = Grid.ROCK
 	c3.position = w3.grid.center(14, 10)
 	w3._rebuild_hashes()
-	check(sa._sentinel_target() == null, "sentinela: mirou através de um muro")
-	w3.grid.kind[w3.grid.idx(12, 10)] = Grid.GROUND
-	check(sa._sentinel_target() == c3, "sentinela: não mirou o comandante à vista")
-	var n_spit := 0
-	for k in 60 * 2:
+	check(sa._sentinel_target() == c3, "sentinela: não mirou através do muro")
+	var past_wall := false
+	for k in 60 * 3:
 		c3.position = w3.grid.center(14, 10)
 		w3.update(1.0 / 60.0)
 		for pr in w3.projectiles.list:
-			if pr.kind == "spit":
-				n_spit += 1
-	check(n_spit > 0, "sentinela acordada não cuspiu")
+			if pr.kind == "spit" and pr.p.x > 13 * Bal.TILE:
+				past_wall = true
+	check(past_wall, "sentinela: o cuspe não atravessou o muro")
 	# rede: tipo e acordada no snapshot
 	var snap := Snapshot.decode(Snapshot.encode(w3, {}))
 	var e = snap.by_uid.get(sa.uid)
@@ -797,7 +805,7 @@ func _test_crystal_altar() -> void:
 	w.debug_kill_nests()
 	for k in 30:
 		w.update(1.0 / 60.0)
-	check(not w._hordes_active(), "altar: hordas ativas antes do alarme sem ninhos")
+	check(w._hordes_active(), "altar: hordas paradas sem ninhos (hordes.always)")
 	var c: Commander = w.commanders[0]
 	c.position = w.crystal.p
 	w.update(1.0 / 60.0)
@@ -852,6 +860,126 @@ func _test_crystal_altar() -> void:
 			found += 1
 	check(found == 20, "grutas: horda sem lugar nas tocas (%d/20)" % found)
 	wd.queue_free()
+
+
+## Grutas: o tanque chega a todo trecho de 2 casas do labirinto (caminho por blocos 2×2, sem enroscar nas quinas).
+func _test_tank_reach_caves() -> void:
+	var w := _new_world(_idx("md"), 1, "normal", 5)
+	_god(w)
+	w.settings.erase("hordes")
+	w.settings.ambush = false
+	for s in w.soldiers.duplicate():
+		w.kill_human(s)
+	w.debug_kill_nests()
+	var tk: Robot = w.robots[0]
+	var start := tk.position
+	var g := w.grid
+	g._refresh_blocks()
+	var bc := g.cols - 1
+	# blocos alcançáveis a partir do tanque (mesma regra do caminho)
+	var seen := { g._nearest_block(start): true }
+	var queue: Array = [g._nearest_block(start)]
+	while not queue.is_empty():
+		var i: int = queue.pop_front()
+		for k in 4:
+			var nx: int = i % bc + FlowField.DX[k]
+			var ny: int = i / bc + FlowField.DY[k]
+			if nx < 0 or ny < 0 or nx >= bc or ny >= g.rows - 1:
+				continue
+			var ni := ny * bc + nx
+			if g._bfree[ni] == 1 and not seen.has(ni):
+				seen[ni] = true
+				queue.append(ni)
+	var all: Array = seen.keys()
+	all.sort()
+	var fails: Array = []
+	var tried := 0
+	for j in range(0, all.size(), maxi(1, all.size() / 18)):
+		var dest: Vector2 = g.block_center(all[j])
+		tk.position = start
+		tk.hp = tk.max_hp
+		tk.set_order("defender")
+		tk.anchor = dest
+		var ok := false
+		for f in 60 * 40:
+			w.commanders[0].position = w.lz
+			for b in w.bugs.duplicate():
+				w.kill_enemy(b)
+			w.update(1.0 / 60.0)
+			if tk.dead:
+				break
+			if tk.position.distance_to(dest) < 20.0:
+				ok = true
+				break
+		tried += 1
+		if not ok:
+			fails.append("%s (parou em %s)" % [str(g.cell_of(dest)), str(g.cell_of(tk.position))])
+		if tk.dead:
+			break
+	print("tanque nas Grutas: %d destinos, %d falhas %s" % [tried, fails.size(), str(fails)])
+	check(tried >= 10 and fails.is_empty(), "tanque não chegou a %d trechos das Grutas: %s" % [fails.size(), str(fails)])
+	# SEGUIR: o comandante atravessa o labirinto pelos corredores largos e o tanque vai atrás
+	var c: Commander = w.commanders[0]
+	var follow_fails: Array = []
+	for j in [all.size() / 3, all.size() / 2, all.size() - 1]:
+		var goal: Vector2 = g.block_center(all[j])
+		tk.position = start
+		c.position = start + Vector2(40, 0)
+		tk.set_order("seguir")
+		for f in 60 * 60:
+			var step := g.tank_path_next(c.position, goal)
+			if step != Vector2.INF and c.position.distance_to(goal) > 8.0:
+				c.position += (step - c.position).limit_length(Bal.COMMANDER.speed * 0.6 / 60.0)
+			for b in w.bugs.duplicate():
+				w.kill_enemy(b)
+			w.update(1.0 / 60.0)
+		if tk.position.distance_to(c.position) > Bal.TANK.follow_dist * 2.5 or tk.held:
+			follow_fails.append("%s (tanque em %s, comandante em %s)" % [str(g.cell_of(goal)), str(g.cell_of(tk.position)), str(g.cell_of(c.position))])
+	check(follow_fails.is_empty(), "tanque em SEGUIR ficou para trás nas Grutas: %s" % str(follow_fails))
+	w.queue_free()
+
+
+## Templo: hordas a missão toda (sem ninhos também), parte delas saindo das tocas em volta do cristal, matriarcas
+## pelas laterais, e nenhuma horda nasce num bolsão da borda sem caminho até os humanos.
+func _test_temple_hordes() -> void:
+	var w := _new_world(_idx("me"), 1, "normal", 8)
+	_god(w)
+	w.debug_kill_nests()
+	w.settings.max_flowers = 0 # matriarcas só das ondas pelas laterais (as das flores ocupariam o limite)
+	for fl in w.flowers:
+		fl.dead = true
+	var spots: Array = []
+	for sp in w.settings.hordes.spots:
+		spots.append(w.grid.center(int(sp[0]), int(sp[1])))
+	var seen := {}
+	var from_spot := 0
+	var mother_waves := 0
+	var stranded := 0
+	for f in 60 * 80:
+		w.commanders[0].position = w.lz
+		for b in w.bugs.duplicate(): # sem insetos acumulando (as matriarcas também saem, liberando vaga)
+			if b.kind != "sentinel":
+				w.kill_enemy(b)
+		w.update(1.0 / 60.0)
+		for a in w.ambushes:
+			var key := "%d_%d_%d" % [roundi(a.p.x), roundi(a.p.y), a.n]
+			if seen.has(key) or a.done:
+				continue
+			seen[key] = true
+			for sp in spots:
+				if sp.distance_to(a.p) < 2.0:
+					from_spot += 1
+			if a.get("mother", false):
+				mother_waves += 1
+			var c := w.grid.cell_of(a.p)
+			if w.ff_bug.dist[w.grid.idx(c.x, c.y)] == INF:
+				stranded += 1
+	print("templo: %d hordas em 80 s, %d das tocas do cristal, %d com matriarca, %d sem caminho" % [seen.size(), from_spot, mother_waves, stranded])
+	check(seen.size() >= 10, "templo: poucas hordas sem ninhos (%d em 80 s)" % seen.size())
+	check(from_spot > 0, "templo: nenhuma horda saiu das tocas do cristal")
+	check(mother_waves > 0, "templo: nenhuma matriarca pelas laterais")
+	check(stranded == 0, "templo: %d hordas nasceram sem caminho até os humanos" % stranded)
+	w.queue_free()
 
 
 func _test_marsh() -> void:
@@ -1203,10 +1331,10 @@ func _probe_retrieve(id: String, dk: String, seed_v: int, players: int = 1) -> v
 			# sentinela dormindo à vista e no alcance da granada: para e joga
 			var sleeper = null
 			for bg in w.bugs:
+				# a granada vai em arco: passa por cima do muro do templo
 				if bg.kind == "sentinel" and not bg.dead and not bg.awake and bg.position.distance_to(c.position) < Bal.GRENADE.throw_dist + 20.0:
-					if w.grid.line_clear(c.position, bg.position, Grid.MODE_SPIT):
-						sleeper = bg
-						break
+					sleeper = bg
+					break
 			if sleeper != null and c.grenades > 0 and not c.carrying:
 				c.in_move = Vector2.ZERO
 				c.face = (sleeper.position - c.position).angle()

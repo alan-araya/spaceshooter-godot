@@ -43,6 +43,11 @@ extends RefCounted
 ## settings.hordes.after_crystal = { ...campos de hordes }: quando o cristal é pego, estes valores substituem os de
 ##   hordes (start conta a partir dali) e as hordas seguem até a extração. after_crystal.waves = { on, off }: ondas
 ##   de `on` s com `off` s de calma entre elas.
+## settings.hordes.always: hordas a missão inteira (sem isso, fora das defesas elas param quando os ninhos acabam).
+## settings.hordes.spots = [[x, y], ...] e spot_share: tocas dentro do mapa; cada grupo sai de uma delas com essa
+##   chance (longe dos humanos), senão de uma borda.
+## settings.hordes.mothers = { start, interval, after, edges, escort }: uma matriarca com escolta pelas bordas a cada
+##   `interval` s (`after` depois do alarme do cristal).
 ## settings.webs_regrow: teia derrubada volta depois de N s, se não houver humano a 3 casas.
 ## settings.sandbags: libera os sacos de areia (tecla própria; Bal.SANDBAG).
 ## settings.extraction_wait: com o cristal na zona de 'E', a nave chega em N s (o portador espera na zona).
@@ -199,13 +204,15 @@ const LIST := [
 			"MB_BRIEF_4",
 		],
 		objective = { type = "escort", text = "MB_OBJ" },
-		settings = { max_flowers = 2, ambush = true, pickup_interval = 0.9, nest_rate = 0.8,
+		settings = { max_flowers = 2, ambush = true, pickup_interval = 1.4, nest_rate = 0.8,
 			explosives_break_walls = true, # granadas e plasma derrubam as barricadas '=' (só nesta missão)
-			# escolta = defesa: hordas até o fim; sem ninhos ficam MAIS leves (recompensa por desviar da estrada)
-			hordes = { start = 50.0, interval = 14.0, min_interval = 4.0, size_min = 3, size_max = 5, edges = "ns",
-				mother_chance = 0.05, growth = 0.22,
-				after_nests = { interval = 16.0, size_min = 2, size_max = 4, growth = 0.12, mother_chance = 0.0 } },
-			pressure = { facil = 0.8, dificil = 1.15 } },
+			# escolta = defesa: hordas até o fim, pesadas (playtest 2026-12-08: no Soldado passava fácil); sem ninhos
+			# ficam um pouco mais leves (recompensa por desviar da estrada); matriarcas pelo norte e pelo sul
+			hordes = { start = 30.0, interval = 9.0, min_interval = 2.8, size_min = 3, size_max = 6, groups = 2,
+				edges = "ns", mother_chance = 0.06, growth = 0.28,
+				mothers = { start = 60.0, interval = 40.0, edges = "ns", escort = 3 },
+				after_nests = { interval = 10.0, size_min = 3, size_max = 5, growth = 0.2, mother_chance = 0.0 } },
+			pressure = { facil = 0.85, normal = 1.15, dificil = 1.4 } },
 		map = [
 			"########....#######...####...###########",
 			"######........####.....##......#########",
@@ -279,21 +286,22 @@ const LIST := [
 		],
 		objective = { type = "retrieve", text = "MD_OBJ" },
 		# labirinto de corredores de 2 casas (o tanque passa) e vãos de 1 (só infantaria), fechados por teias 'w'
-		settings = { max_flowers = 2, ambush = true, pickup_interval = 0.9, nest_rate = 0.9, troops_bonus = 3,
+		settings = { max_flowers = 2, ambush = true, pickup_interval = 1.8, nest_rate = 0.9, # poucos itens soltos
 			webs_regrow = 45.0, # teia derrubada volta em 45 s sem humano a 3 casas: pesa na volta com o cristal
 			# só pelas duas tocas (norte e sul) até o cristal; depois, também pela boca da caverna
-			hordes = { start = 30.0, interval = 12.0, size_min = 3, size_max = 5, edges = "ns", mother_chance = 0.03,
-				after_crystal = { start = 0.0, interval = 6.0, min_interval = 2.0, size_min = 3, size_max = 5,
-					groups = 2, edges = "nsw", growth = 0.25, mother_chance = 0.05 } },
-			# vem antes da Fortaleza: hordas um pouco mais leves que o padrão (sonda de 2026-12-08: o bot fica no nível da M6)
-			pressure = { facil = 0.75, normal = 0.9, dificil = 1.1 } },
+			hordes = { start = 25.0, interval = 9.0, size_min = 3, size_max = 6, edges = "ns", mother_chance = 0.04,
+				mothers = { start = 75.0, interval = 50.0, after = 25.0, edges = "ns", escort = 3 },
+				after_crystal = { start = 0.0, interval = 4.0, min_interval = 1.6, size_min = 3, size_max = 6,
+					groups = 3, edges = "nsw", growth = 0.3, mother_chance = 0.05 } },
+			# playtest de 2026-12-08: faltava horda no Soldado e no Veterano
+			pressure = { facil = 0.85, normal = 1.3, dificil = 1.55 } },
 		map = [
 			"#########################..#############",
 			"#^....#...........#...^...^............#",
 			"#...,.#.........,.#....................#",
 			"#..#..#..####..#..#..#..N..##########..#",
 			"#.....#...,.#ww#.....#...........,.....#",
-			"#.....#...6.#..#.....#.3...............#",
+			"#.....#...6.#..#.....#.................#",
 			"#..#..#ww####..################w#####ww#",
 			".........#...^..fF#w..........#.......^#",
 			"..s..s...#..,...Nf#w..........#........#",
@@ -305,7 +313,7 @@ const LIST := [
 			"....s.....w.#..#...........#..w.......^#",
 			"#..##########..#..####.....#..#######ww#",
 			"#.......,......#........N..#~~....fFf..#",
-			"#^.............#....1.^...^#.......f...#",
+			"#^.............#......^...^#.......f...#",
 			"#########################..#############",
 			"#########################..#############",
 		],
@@ -359,14 +367,19 @@ const LIST := [
 			"ME_BRIEF_5",
 		],
 		objective = { type = "retrieve", text = "ME_OBJ" }, # 'K': cristal no altar, sem coração
-		settings = { max_flowers = 2, ambush = false, pickup_interval = 0.85, troops_bonus = 4,
+		settings = { max_flowers = 2, ambush = false, pickup_interval = 1.8, # poucos itens soltos
 			sandbags = true, # libera os sacos de areia montáveis (daqui até o fim da campanha)
-			extraction_wait = 40.0, # a nave chega 40 s depois de o cristal entrar na zona de 'E'
-			hordes = { start = 40.0, interval = 16.0, size_min = 2, size_max = 4, edges = "nw", mother_chance = 0.0,
-				after_crystal = { start = 0.0, interval = 4.0, min_interval = 1.6, size_min = 2, size_max = 4,
-					groups = 2, edges = "nsw", growth = 0.25, mother_chance = 0.05,
-					waves = { on = 20.0, off = 12.0 } } }, # ondas com pausa: a calma é a hora dos sacos de areia
-			pressure = { facil = 0.8, dificil = 1.2 } },
+			extraction_wait = 45.0, # a nave chega 45 s depois de o cristal entrar na zona de 'E'
+			# hordas a missão inteira (com ou sem ninhos), metade saindo do santuário em volta do cristal;
+			# matriarcas pelas laterais (norte e sul); depois do alarme, ondas pesadas com pausas curtas
+			hordes = { always = true, start = 20.0, interval = 8.0, min_interval = 2.5, size_min = 3, size_max = 5,
+				groups = 2, edges = "nsw", growth = 0.3, mother_chance = 0.0,
+				spots = [[37, 5], [37, 15], [38, 8], [38, 12]], spot_share = 0.5,
+				mothers = { start = 40.0, interval = 32.0, after = 16.0, edges = "ns", escort = 4 },
+				after_crystal = { start = 0.0, interval = 3.5, min_interval = 1.8, size_min = 3, size_max = 5,
+					groups = 2, growth = 0.25, spot_share = 0.3,
+					waves = { on = 25.0, off = 8.0 } } }, # ondas com pausa: a calma é a hora dos sacos de areia
+			pressure = { facil = 0.75, normal = 1.0, dificil = 1.25 } },
 		map = [
 			"^^^.....................................",
 			"^^^.......##..N...######################",
@@ -387,7 +400,7 @@ const LIST := [
 			"...E..........xx..#__#___#__######_____#",
 			"........##........#_____D______w___#####",
 			"........##..N..^^^######################",
-			"...............^^^......................",
+			"........................................",
 		],
 	},
 	{

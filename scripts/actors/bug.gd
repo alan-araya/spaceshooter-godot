@@ -15,9 +15,9 @@ extends Unit
 ## - INVESTIDA com empurrão quando alguém chega perto demais;
 ## - RECUO para o ninho com pouca vida; pare mais rápido quando ameaçada;
 ## - ao perder 1/3 e 2/3 da vida, solta uma ninhada de filhotes (World.damage_enemy).
-## SENTINELA (Bal.SENTINEL): não anda. Dorme até um humano à vista chegar perto, levar dano, uma explosão cair
-## perto, uma vizinha acordar (cadeia) ou soar o alarme; acordada, é uma metralhadora de gosma (rajadas de cuspe
-## que muros barram e teias não). Nunca volta a dormir.
+## SENTINELA (Bal.SENTINEL): não anda. Dorme até um humano chegar perto (ela sente através das paredes), levar
+## dano, uma explosão cair perto, uma vizinha acordar (cadeia) ou soar o alarme; acordada, é uma metralhadora de
+## gosma: rajadas de cuspe que ATRAVESSAM paredes, muros e teias. Nunca volta a dormir.
 
 enum State { HUNT, GATHER }
 
@@ -170,8 +170,7 @@ func _tick_sentinel(dt: float) -> void:
 			if wake_t <= 0.0:
 				_wake_now()
 		elif (world.frame + uid) % 6 == 0:
-			var h = world.human_hash.nearest(position, S.wake_radius)
-			if h != null and world.grid.line_clear(position, h.position, Grid.MODE_SPIT):
+			if world.human_hash.nearest(position, S.wake_radius) != null: # sente através das paredes
 				wake(0.0)
 		return
 	_try_bite()
@@ -200,7 +199,7 @@ func _tick_sentinel(dt: float) -> void:
 	spit_cd = float(S.burst_cd) / world.diff.aggro
 
 
-## Humano mais próximo no alcance com o caminho do cuspe livre (muros barram; teias não).
+## Humano mais próximo no alcance (o cuspe da sentinela atravessa paredes, muros e teias).
 func _sentinel_target():
 	var reach: float = Bal.SENTINEL.reach
 	var near: Array = world.tmp_a
@@ -211,7 +210,7 @@ func _sentinel_target():
 		if h.dead:
 			continue
 		var d: float = position.distance_to(h.position)
-		if d < bd and d <= reach and world.grid.line_clear(position, h.position, Grid.MODE_SPIT):
+		if d < bd and d <= reach:
 			bd = d
 			best = h
 	return best
@@ -226,7 +225,7 @@ func _sentinel_spit(t) -> void:
 	var a := (tp - position).angle() + world.rng.randf_range(-S.spread, S.spread)
 	face = a
 	attacking = 0.2
-	world.projectiles.spit(position + Vector2(cos(a), sin(a)) * 16.0, a, float(S.spit_speed), float(S.reach) + 40.0, float(S.spit_damage))
+	world.projectiles.spit(position + Vector2(cos(a), sin(a)) * 16.0, a, float(S.spit_speed), float(S.reach) + 40.0, float(S.spit_damage), true)
 	world.sfx("spit", position.x)
 
 

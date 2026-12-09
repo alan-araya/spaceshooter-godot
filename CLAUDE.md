@@ -44,7 +44,8 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   `Windows Desktop` de `export_presets.cfg` (versionado; é o mesmo do Projeto → Exportar) e os modelos de exportação
   instalados. Tela cheia só no build via `window/size/mode.release=3`. Nunca copie o editor como executável.
 - PDF de um documento: `python -I -X utf8 tools/build_pdf.py docs/DEVELOPMENT_JOURNEY.md` (usa o Chrome/Edge).
-- Manual de campo: `-- --manual=N` abre na página N (screenshot). Menu ÁUDIO: `-- --audio-menu`.
+- Manual de campo: `-- --manual=N` abre na página N (screenshot). Menu ÁUDIO: `-- --audio-menu`. Telas do menu:
+  `-- --screen=play|single|multi|options`; seleção de missões: `-- --select --unlockall`.
 - Música do menu: `python -I tools/build_music.py` e depois o SoundCraft normaliza (comando na docstring) →
   `assets/audio/music_menu.wav`. Volumes por canal em `Game.volume` (Music, SFX, UI), aplicados por `Sfx.apply_volumes`.
 - Treinamento (fase tutorial, `scripts/sim/tutorial.gd`, mapa `Missions.TUTORIAL`): `-- --tutorial`

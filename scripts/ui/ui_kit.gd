@@ -104,5 +104,14 @@ static func button(text: String, cb: Callable, min_w: int = 360) -> Button:
 	return b
 
 
+## Botão da opção escolhida numa linha de opções (dificuldade, jogadores): fundo âmbar escuro e borda âmbar grossa.
+static func mark_selected(b: Button) -> void:
+	var sel := _box(Color("4a3a16"), AMBER, 3)
+	for st in ["normal", "hover", "focus", "pressed"]:
+		b.add_theme_stylebox_override(st, sel)
+	for fc in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		b.add_theme_color_override(fc, AMBER)
+
+
 static func full_rect(c: Control) -> void:
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -177,10 +177,10 @@ func _drive(dest: Vector2, speed_k: float, dt: float) -> bool:
 	var v := to / d
 	if d > 24.0 and not world.grid.line_clear_thick(position, dest, r, Grid.MODE_HUMAN):
 		_wp_t -= dt
-		if _wp_t <= 0.0 or _wp_goal.distance_to(dest) > 32.0 or position.distance_to(_wp) < 8.0:
-			_wp_t = 0.45
+		if _wp_t <= 0.0 or _wp_goal.distance_to(dest) > 32.0 or position.distance_to(_wp) < 6.0:
+			_wp_t = 0.3
 			_wp_goal = dest
-			_wp = world.grid.path_next(position, dest, Grid.MODE_TANK, 1500)
+			_wp = world.grid.tank_path_next(position, dest)
 		if _wp == Vector2.INF:
 			return false
 		var tw := _wp - position

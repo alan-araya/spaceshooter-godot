@@ -39,7 +39,7 @@ const WEAPONS := {
 	flame = { label = "WEAPON_FLAME", interval = 0.03, speed = 300.0, reach = 144.0, damage = 0.35, spread = 0.32, ammo = 260, pierce = 99, splash = 0.0 },
 	plasma = { label = "WEAPON_PLASMA", interval = 0.42, speed = 520.0, reach = 520.0, damage = 7.0, spread = 0.0, ammo = 30, pierce = 6, splash = 36.0 },
 	rifle = { label = "WEAPON_RIFLE", interval = 0.42, speed = 600.0, reach = 300.0, damage = 1.0, spread = 0.1, ammo = -1, pierce = 0, splash = 0.0 },
-	cannon = { label = "WEAPON_CANNON", interval = 0.22, speed = 600.0, reach = 340.0, damage = 2.0, spread = 0.04, ammo = -1, pierce = 0, splash = 0.0 },
+	cannon = { label = "WEAPON_CANNON", interval = 0.3, speed = 600.0, reach = 340.0, damage = 2.0, spread = 0.04, ammo = -1, pierce = 0, splash = 0.0 },
 	turret = { label = "WEAPON_TURRET", interval = 0.14, speed = 720.0, reach = 380.0, damage = 1.0, spread = 0.06, ammo = -1, pierce = 0, splash = 0.0 },
 }
 
@@ -113,7 +113,7 @@ const PICKUPS := {
 
 const VEHICLES := {
 	buggy_speed = 300.0, buggy_radius = 18.0, dropship_speed = 420.0,
-	robot_hp = 90.0, robot_speed = 84.0, robot_radius = 18.0,
+	robot_hp = 55.0, robot_speed = 84.0, robot_radius = 18.0, # 90 PV era apelão (playtest 2026-12-08)
 }
 
 ## Tanque (o "blindado" da barra de apoio e do item 3) com dono e ordem, como um soldado.
@@ -138,11 +138,12 @@ const WEB := {
 	regrow_clear = 96.0, # com settings.webs_regrow: só volta sem humano a esta distância (3 casas)
 }
 
-## Sentinela (tile 'D'): aranha grande que dorme até alguém chegar perto, e então vira uma metralhadora de gosma.
-## Não anda e nunca volta a dormir. Dormindo leva dano dobrado e não é alvo automático (só em Atacar).
+## Sentinela (tile 'D'): aranha grande que dorme até alguém chegar perto (sente através das paredes), e então vira
+## uma metralhadora de gosma que atravessa paredes. Não anda e nunca volta a dormir. Dormindo leva dano dobrado e não
+## é alvo automático (só em Atacar).
 const SENTINEL := {
 	hp = 14.0, radius = 14.0,
-	wake_radius = 128.0, # acorda quando um humano à vista chega a esta distância (4 casas)
+	wake_radius = 104.0, # acorda quando um humano chega a esta distância (~3 casas), mesmo com parede no meio
 	wake_chain = 104.0, # quem acorda acorda as vizinhas a esta distância (cadeia: pares de nicho, não o templo inteiro)
 	wake_blast = 96.0, # explosão a esta distância acorda
 	chain_delay = 0.35, # s entre uma sentinela e a vizinha na cadeia
@@ -166,7 +167,7 @@ const EXTRACTION := { zone = 96.0 }
 const CONVOY := {
 	speed = 26.0, # px/s andando (a estrada da Travessia Rubra leva ~65 s sem paradas)
 	hp = 300.0, # o transporte é blindado: o gerador parado das defesas tem 160 atrás de muralhas
-	bite_k = 0.4, # blindagem: mordidas no transporte causam só esta fração do dano (sem muralha em volta)
+	bite_k = 0.5, # blindagem: mordidas no transporte causam só esta fração do dano (sem muralha em volta)
 	escort_radius = 112.0, # precisa de um humano a esta distância para andar (~3,5 casas)
 	block_radius = 40.0, # insetos encostados a esta distância seguram o transporte...
 	block_count = 3, # ...quando são pelo menos tantos (um inseto sozinho não para um blindado)

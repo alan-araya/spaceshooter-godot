@@ -53,18 +53,26 @@ Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do 
 [Treinamento] → Missão 1 · Pular: [Briefing da Missão 1].
 
 ```
-[Splash] → [Menu principal] ─┬─ Jogar ──→ [Seleção de missão] → [Briefing] → [Jogo] → [Resultado]
-                              │                                        ↑          │ pausa
-                              │                                        │      [Pausa]
-                              ├─ Jogadores (1–4) / Dificuldade         │          │
-                              ├─ Manual de campo (tutorial)           └── Tentar de novo / Continuar (méritos)
+[Splash] → [Menu principal] ─┬─ Jogar ─┬─ Singleplayer (dificuldade) ──→ [Seleção de missão] → [Briefing] → [Jogo]
+                              │         └─ Multiplayer (dificuldade) ─┬─ Neste PC (2–4) → [Seleção de missão] ...
+                              │                                       └─ Em rede → [Rede] → [Sala] → [Jogo]
+                              ├─ Opções ── Gráficos / Áudio / Idioma
+                              ├─ Manual de campo
                               └─ Sair
+                              [Jogo] ↔ [Pausa] → [Resultado] → Tentar de novo / Continuar (méritos) / Próxima
 ```
 
 ### 3.1 Menu principal
-- Fundo: arte-chave (soldados contra o enxame num cânion ao entardecer), logotipo **ENXAME 2199**.
-- Opções: **Jogar**, **Jogar em rede**, **Jogadores: 1–4**, **Dificuldade: Recruta / Soldado / Veterano**,
-  **Gráficos: Alto / Médio / Baixo**, **Manual de campo**, **Sair**.
+- Fundo: arte-chave (soldados contra o enxame num cânion ao entardecer), logotipo **ENXAME 2199** e, no canto
+  superior direito, os **méritos** da carreira.
+- Opções: **Jogar**, **Opções**, **Manual de campo**, **Sair**. Esc/B volta uma tela.
+- **Jogar** → **Singleplayer** (dificuldade Recruta / Soldado / Veterano com a descrição e as tropas do nível,
+  e **Escolher missão** com 1 jogador) ou **Multiplayer** (a mesma dificuldade; **Neste PC**: 2, 3 ou 4 jogadores
+  e **Escolher missão**; **Em rede**: a tela de rede, online por código de sala ou por IP). A dificuldade é uma só
+  (`Game.difficulty`); o número do co-op fica em `Game.local_players` (salvo).
+- **Opções** → **Gráficos: Alto / Médio / Baixo**, **Áudio** (volumes), **Idioma**.
+- A seleção de missões volta para a tela de onde veio (Singleplayer ou Multiplayer); a tela de rede volta para
+  Multiplayer. `-- --screen=play|single|multi|options` abre a tela direto (screenshot).
 
 ### 3.1.1 Manual de campo (tutorial)
 - `scripts/ui/field_manual.gd`. Abre sozinho na primeira vez que o jogador aperta COMEÇAR na missão 1
@@ -187,9 +195,12 @@ continua lá quando o comandante manda SEGUIR.
 | Defender | volta ao ponto onde recebeu a ordem e segura a posição |
 | Seguir | formação em anéis em volta do comandante (ângulo áureo) |
 
-O **tanque** (apoio "Blindado", item 3 e o `R` das fases de cristal) tem dono e obedece às mesmas ordens, no mesmo
+O **tanque** (apoio "Blindado", item 3 e o `R` das fases de cristal; 55 PV e canhão a cada 0,3 s desde o playtest
+de 2026-12-08, com 90 PV era apelão) tem dono e obedece às mesmas ordens, no mesmo
 raio (`Bal.TANK`; cor do dono no casco, anel e barra de vida): **Seguir** vai atrás do comandante a ~2 casas e atira
-andando (a torre gira à parte); o caminho dele só passa por trechos de **2 casas de largura** (`Grid.MODE_TANK`): diante
+andando (a torre gira à parte); o caminho dele só passa por trechos de **2 casas de largura**
+(`Grid.tank_path_next`: busca sobre blocos 2×2 livres, andando pelo meio do corredor; a busca antiga por casas
+encostava nas quinas e empacava nas saídas da boca da caverna): diante
 de um vão de 1 casa, ou travado por 1,5 s, ele avisa (`TOAST_TANK_BLOCKED`), mostra um "!" e segura a posição até o
 comandante voltar ou dar outra ordem. **Defender** segura o ponto da ordem; **Atacar** caça pelo campo de fluxo (o
 comportamento antigo); **Normal** patrulha em volta. Chega sempre em Seguir com quem pegou o item ou chamou o apoio.
@@ -228,7 +239,7 @@ IA da **matriarca** (aranha grande):
 | Flor | broto que abre em 7 s (as do mapa, em ~14 s); se um aracnídeo tocar, vira matriarca. Humanos pisam para arrancar |
 | Emboscada | após 75 s, grupos brotam do chão perto dos humanos (aviso de 1 s com poeira) |
 | Horda | grupo que chega por uma borda do mapa (anel vermelho de aviso). Em defesas vem até o fim; nas outras missões, enquanto houver ninhos (ou, com `after_crystal`, até a extração). Cresce com o tempo e pode trazer uma matriarca |
-| Sentinela (`D`) | aranha grande que **dorme** até um humano à vista chegar a 4 casas, levar dano, uma explosão cair perto, uma vizinha acordar (cadeia de 5 casas) ou soar o alarme. Acordada, não anda: rajadas de 3 cuspes a cada 1,6 s, alcance de ~8 casas (muros e sacos barram; teias não). Dormindo leva **dano dobrado** (uma granada a mata) e só é alvo de soldado/tanque em **Atacar**. 14 PV, 6 de mérito (`Bal.SENTINEL`) |
+| Sentinela (`D`) | aranha grande que **dorme** até um humano chegar a ~3 casas (ela sente através das paredes), levar dano, uma explosão cair perto, uma vizinha acordar (cadeia de ~3 casas) ou soar o alarme. Acordada, não anda: rajadas de 3 cuspes a cada 2,2 s, alcance de ~8 casas, e o cuspe **atravessa paredes, muros, sacos e teias**. Dormindo leva **dano dobrado** (uma granada, que vai em arco por cima do muro, a mata) e só é alvo de soldado/tanque em **Atacar**. 14 PV, 6 de mérito (`Bal.SENTINEL`) |
 | Teia (`w`) | tile das aranhas: humanos e o tanque não passam, insetos sim; a bala para nela e a fere (20 PV), chamas ×3, granada e plasma em área, o buggy rasga; tapa a visão dos soldados (o cuspe passa). Com `webs_regrow`, volta em 45 s sem humano a 3 casas (`Bal.WEB`) |
 
 ### 4.5 Pickups
@@ -281,10 +292,19 @@ ideias de 2026-12-08), com a arte de `docs/ideias/ASSETS_FASES_D_E.md`. Mecânic
 - `retrieve` aceita o cristal solto num **altar** (`K`) no lugar do coração (`H`). Pegar o cristal pela 1ª vez soa o
   **alarme**: todas as sentinelas acordam em cascata a partir do altar e `settings.hordes.after_crystal` substitui as
   hordas (o `start` conta a partir dali; seguem até a extração mesmo sem ninhos).
-- `after_crystal.waves = { on, off }`: ondas de 20 s com 12 s de calma (`TOAST_WAVE` / `TOAST_WAVE_CALM`).
+- `after_crystal.waves = { on, off }`: ondas de 25 s com 8 s de calma (`TOAST_WAVE` / `TOAST_WAVE_CALM`).
+- `hordes.always`: hordas a missão inteira, mesmo sem ninhos. `hordes.spots` + `spot_share`: tocas dentro do mapa
+  (no Templo, quatro em volta do cristal, de onde sai metade das hordas). `hordes.mothers`: uma matriarca com
+  escolta pelas bordas a cada N s (no Templo, pelas laterais norte e sul; mais rápido depois do alarme).
+- Hordas pelas bordas só nascem onde o campo de fluxo dos insetos alcança os humanos (o Templo tinha um bolsão
+  fechado na borda sul onde as hordas ficavam presas; o bolsão também foi aberto no mapa).
 - `settings.extraction_wait`: levar o cristal à zona de `E` (raio de 3 casas, `Bal.EXTRACTION.zone`) chama a nave,
-  que chega em 40 s; o relógio só corre com o portador na zona (anel com o tempo em volta de `E`; a nave passa por
+  que chega em 45 s; o relógio só corre com o portador na zona (anel com o tempo em volta de `E`; a nave passa por
   cima no fim).
+- Playtest de 2026-12-08 ("fácil demais"): Grutas e Templo sem tropas extras e com metade dos itens soltos
+  (`pickup_interval 1,8`); as Grutas perderam o reforço e o 2º tanque do mapa e ganharam hordas mais pesadas no
+  Soldado/Veterano (pressão 1,3/1,55) e matriarcas pelas tocas; a Travessia ganhou hordas de 2 grupos a cada ~9 s
+  desde os 30 s, matriarcas pelo norte e pelo sul e o transporte com blindagem menor (`bite_k 0,5`).
 - **Sacos de areia** (`settings.sandbags`, do Templo até o fim): tecla própria (R / ponto e vírgula / Y no controle).
   O comandante monta uma linha de 3 casas de muro fraco (24 PV) uma casa à frente, perpendicular ao olhar (diagonal
   no olhar diagonal). Leva 1,2 s parado (andar cancela; não atira enquanto monta); não monta em casa ocupada nem com
@@ -316,7 +336,7 @@ muito mérito e soldados, o resto da defesa ficava fácil (playtest de 2026-11-2
 | 7 | Grutas de Vidro | retrieve (coração) | caverna (`cave`) em labirinto: corredores de 2 casas para o tanque e vãos de 1 só para a infantaria, 15 teias que voltam a crescer, coração com 4 entradas; começa com um tanque em Seguir; hordas pelas duas tocas e, com o cristal, também pela boca da caverna |
 | 8 | Fortaleza Bastião | survive 240 s | muralhas concêntricas, portões desalinhados, fosso de ácido, 8 metralhadoras; faixa larga fora da muralha e enxame quase contínuo (grupos de 2–3 a cada ~2 s, crescendo +42%/min) |
 | 9 | Templo das Sentinelas | retrieve (altar) | noite (`night`), templo (`temple`) com 12 sentinelas dormindo, salão fechado por 5 teias, cristal no altar; o alarme traz ondas com calmaria; sacos de areia liberados; espera de 40 s pela nave na extração |
-| 10 | Coração da Colmeia | retrieve | final: interior da estação, cristal e extração (sacos de areia valem aqui também) |
+| 10 | Coração da Colmeia | retrieve | final: interior da colmeia (chão de caverna tingido de roxo-carne, com trepadeiras; era piso metálico), cristal e extração (sacos de areia valem aqui também) |
 
 Os mapas das defesas (Posto Eco, Trincheiras, Fortaleza) são gerados por `tools/build_maps.py`. Brejo e Travessia
 saíram de `docs/ideias/NOVAS_FASES.md` (2026-12-08). A ordem de `Missions.LIST` é a da campanha; o progresso salvo

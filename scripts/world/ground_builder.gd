@@ -3,8 +3,9 @@ extends RefCounted
 ## Monta a textura do chão da missão (1280×640) a partir da grade, em vista 3/4:
 ## areia em mosaico, platôs com topo + paredão voltado para baixo, ácido, piso metálico,
 ## trilhas, solo fértil e "território alienígena" (trepadeiras roxas) em volta dos ninhos.
-## Temas com textura própria (THEME_TEX): "cave" (pedra escura, veios e cristais no '^') e "temple" (areia por fora,
-## lajes no '_' e blocos lavrados no '#').
+## Temas com textura própria (THEME_TEX): "cave" (pedra escura, veios e cristais no '^'), "temple" (areia por fora,
+## lajes no '_' e blocos lavrados no '#') e "hive" (interior da colmeia: a pedra da caverna tingida de roxo-carne,
+## com trepadeiras espalhadas; antes era piso metálico).
 ## Usa as texturas do Art (PNG ou placeholder procedural).
 ## Sai em duas imagens: `base` (chão, ácido, manchas) e `top` (platôs de rocha, transparente no
 ## resto). As sombras projetadas ficam ENTRE as duas, para não caírem em cima das rochas.
@@ -14,11 +15,15 @@ const T := 32
 const THEME_TEX := {
 	cave = { ground = "ground_cave", vein = "ground_cave_vein", rock = "rock_cave", cliff = "cliff_cave" },
 	temple = { floor = "ground_temple", vein = "ground_temple_vein", rock = "rock_temple", cliff = "cliff_temple" },
+	hive = { ground = "ground_cave", rock = "rock_cave", cliff = "cliff_cave" },
 }
+## Tinta por cima das texturas do tema (cor, força): a colmeia é a caverna vista por dentro de um ser vivo.
+const THEME_TINT := { hive = [Color(0.42, 0.10, 0.36), 0.34] }
 ## Cor dos pedregulhos soltos por tema (corpo, luz, sombra).
 const PEBBLES := {
 	"": [Color("a8703a"), Color("d09a5a"), Color("6e4422")],
 	"cave": [Color("4a5266"), Color("7a86a0"), Color("272c3a")],
+	"hive": [Color("5a3a5e"), Color("8a6a90"), Color("2c1a30")],
 }
 
 
@@ -34,29 +39,27 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 	var sand := Art.image(tt.get("ground", "ground_sand"))
 	var rock := Art.image(tt.get("rock", "rock_top"))
 	var cliff := Art.image(tt.get("cliff", "cliff"))
+	if THEME_TINT.has(theme):
+		var tint: Array = THEME_TINT[theme]
+		sand = _tinted(sand, tint[0], tint[1])
+		rock = _tinted(rock, tint[0], tint[1] * 0.8)
+		cliff = _tinted(cliff, tint[0], tint[1] * 0.8)
 	var creep := Art.image("creep_ground")
 	var vein: Image = Art.image(tt.vein) if tt.has("vein") else null
 	var slabs: Image = Art.image(tt.floor) if tt.has("floor") else null
 	var crystals := theme == "cave" or theme == "temple" # '^' vira aglomerado de cristal
 	var peb: Array = PEBBLES.get(theme, PEBBLES[""])
 
-	# 1) base: areia em mosaico (ou piso metálico na colmeia/instalação)
-	if theme == "hive":
-		var metal := _metal_tile(rnd)
-		for y in range(0, H, T):
-			for x in range(0, W, T):
-				img.blit_rect(metal, Rect2i(0, 0, T, T), Vector2i(x, y))
-	else:
-		_tile_fill(img, sand, Rect2i(0, 0, W, H))
-		if theme == "swamp":
-			img.blend_rect(_solid(W, H, Color(0.25, 0.35, 0.1, 0.12)), Rect2i(0, 0, W, H), Vector2i.ZERO)
+	# 1) base: o chão do tema em mosaico
+	_tile_fill(img, sand, Rect2i(0, 0, W, H))
+	if theme == "swamp":
+		img.blend_rect(_solid(W, H, Color(0.25, 0.35, 0.1, 0.12)), Rect2i(0, 0, W, H), Vector2i.ZERO)
 
-	# 1b) variação larga de tom: quebra o aspecto de "tapete" da areia
-	if theme != "hive":
-		var shade_d := _patch(sand, rnd, Color(0.80, 0.74, 0.70), 0.30, 150)
-		var shade_l := _patch(sand, rnd, Color(1.12, 1.08, 1.0), 0.28, 130)
-		for n in 18:
-			_blend_centered(img, shade_d if n % 2 == 0 else shade_l, Vector2i(rnd.randi_range(0, W), rnd.randi_range(0, H)))
+	# 1b) variação larga de tom: quebra o aspecto de "tapete" do chão
+	var shade_d := _patch(sand, rnd, Color(0.80, 0.74, 0.70), 0.30, 150)
+	var shade_l := _patch(sand, rnd, Color(1.12, 1.08, 1.0), 0.28, 130)
+	for n in 18:
+		_blend_centered(img, shade_d if n % 2 == 0 else shade_l, Vector2i(rnd.randi_range(0, W), rnd.randi_range(0, H)))
 
 	var dark := _patch(sand, rnd, Color(0.82, 0.7, 0.55), 0.45, 56)
 	if theme == "cave" and vein != null:
@@ -87,15 +90,22 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 				102: # 'f'
 					_blend_centered(img, fertile, pos + Vector2i(T / 2, T / 2))
 
+	# 2a) colmeia: trepadeiras e casulos espalhados pelo chão inteiro (não só em volta dos ninhos)
+	if theme == "hive":
+		for n in 34:
+			var hp := Vector2i(rnd.randi_range(0, W), rnd.randi_range(0, H))
+			var hc := Vector2i(clampi(hp.x / T, 0, grid.cols - 1), clampi(hp.y / T, 0, grid.rows - 1))
+			if grid.kind[grid.idx(hc.x, hc.y)] == Grid.GROUND:
+				_blend_centered(img, creep_patch, hp)
+
 	# 2b) pedrinhas soltas no chão de terra
-	if theme != "hive":
-		for n in 150:
-			var px := rnd.randi_range(0, grid.cols - 1)
-			var py := rnd.randi_range(0, grid.rows - 1)
-			var pi := grid.idx(px, py)
-			if grid.kind[pi] != Grid.GROUND or grid.deco[pi] == 95: # 95 = piso metálico
-				continue
-			_boulder(img, Vector2(px * T + rnd.randi_range(3, T - 3), py * T + rnd.randi_range(3, T - 3)), rnd.randf_range(1.0, 2.4), peb)
+	for n in 150:
+		var px := rnd.randi_range(0, grid.cols - 1)
+		var py := rnd.randi_range(0, grid.rows - 1)
+		var pi := grid.idx(px, py)
+		if grid.kind[pi] != Grid.GROUND or (grid.deco[pi] == 95 and theme != "hive"): # 95 = piso metálico/lajes
+			continue
+		_boulder(img, Vector2(px * T + rnd.randi_range(3, T - 3), py * T + rnd.randi_range(3, T - 3)), rnd.randf_range(1.0, 2.4), peb)
 
 	# 3) território alienígena em volta dos ninhos (trepadeiras roxas e casulos)
 	var blob := Art.image("creep_blob")
@@ -116,7 +126,7 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 				_acid_cell(img, grid, cx, cy, rnd)
 			elif k == Grid.ROCK:
 				var alien := grid.deco_at(cx, cy) == 94 # '^'
-				_rock_cell(top, grid, cx, cy, rock, cliff, alien and not crystals, theme == "hive", rnd, faces)
+				_rock_cell(top, grid, cx, cy, rock, cliff, alien and not crystals, false, rnd, faces)
 	# 4a) cristais em cima dos '^' (caverna e santuário do templo): sprite em 3/4 "em pé" na casa
 	if crystals and Art.has_file("crystal_cluster"):
 		var cl := Art.image("crystal_cluster")
@@ -154,13 +164,12 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 				img.blend_rect(ao_left, Rect2i(0, 0, 5, T), p0 + Vector2i(T - 5, 0))
 
 	# 5) pedregulhos na base dos paredões
-	if theme != "hive":
-		for cy in range(0, grid.rows - 1):
-			for cx in grid.cols:
-				if grid.kind[grid.idx(cx, cy)] == Grid.ROCK and grid.kind[grid.idx(cx, cy + 1)] == Grid.GROUND and rnd.randf() < 0.45:
-					var bx := cx * T + rnd.randi_range(4, T - 4)
-					var by := (cy + 1) * T + rnd.randi_range(7, 12)
-					_boulder(img, Vector2(bx, by), rnd.randf_range(3.0, 6.0), peb)
+	for cy in range(0, grid.rows - 1):
+		for cx in grid.cols:
+			if grid.kind[grid.idx(cx, cy)] == Grid.ROCK and grid.kind[grid.idx(cx, cy + 1)] == Grid.GROUND and rnd.randf() < 0.45:
+				var bx := cx * T + rnd.randi_range(4, T - 4)
+				var by := (cy + 1) * T + rnd.randi_range(7, 12)
+				_boulder(img, Vector2(bx, by), rnd.randf_range(3.0, 6.0), peb)
 	return { base = img, top = top, faces = faces }
 
 
@@ -235,6 +244,13 @@ static func _tile_fill(img: Image, src: Image, area: Rect2i) -> void:
 	for y in range(area.position.y, area.end.y, sh):
 		for x in range(area.position.x, area.end.x, sw):
 			img.blit_rect(src, Rect2i(0, 0, mini(sw, area.end.x - x), mini(sh, area.end.y - y)), Vector2i(x, y))
+
+
+## Cópia da textura com uma camada de cor por cima (força 0..1).
+static func _tinted(src: Image, c: Color, k: float) -> Image:
+	var out: Image = src.duplicate()
+	out.blend_rect(_solid(out.get_width(), out.get_height(), Color(c.r, c.g, c.b, k)), Rect2i(0, 0, out.get_width(), out.get_height()), Vector2i.ZERO)
+	return out
 
 
 static func _solid(w: int, h: int, c: Color) -> Image:
