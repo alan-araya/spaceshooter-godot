@@ -95,6 +95,12 @@ func _draw() -> void:
 					Color.WHITE if have else Color(1, 1, 1, 0.18))
 		var olabel := L.t(Bal.ORDER_LABELS[c.order]).to_upper()
 		var ow := _font.get_string_size(olabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		# botão que monta os sacos, logo depois dos kits: Y (controle) ou a tecla do teclado deste jogador
+		if world.settings.get("sandbags", false):
+			var hx := r.position.x + 38.0 + maxi(c.grenades, 5) * 9.0 + 4.0 + float(Bal.SANDBAG.max_kits) * 12.0 + 3.0
+			var hint := _build_hint(c.pid)
+			if hint != "" and hx + 13.0 < r.end.x - 8.0 - ow - 3.0:
+				_draw_button_hint(Vector2(hx, r.position.y + 20.0), hint, c.sandbag_kits > 0)
 		_text(Vector2(r.end.x - 8 - ow, r.position.y + 32), olabel, 12, col)
 		# vida
 		var hk: float = c.hp / c.max_hp
@@ -111,7 +117,12 @@ func _draw() -> void:
 	draw_rect(Rect2(0, by, W, 2), Color("4a505b"))
 	_text(Vector2(14, by + 22), L.t("HUD_OBJECTIVE", {text = world.objective_text()}), 15, UiKit.AMBER)
 	var mname := L.t(world.mission.name)
-	_text(Vector2(W - 14 - _font.get_string_size(mname, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, by + 22), mname, 14, UiKit.DIM)
+	var mw := _font.get_string_size(mname, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	_text(Vector2(W - 14 - mw, by + 22), mname, 14, UiKit.DIM)
+	if world.reserve >= 0: # desembarque: soldados ainda no navio (as lanchas param quando acaba)
+		var rs := L.t("HUD_RESERVE", {n = world.reserve})
+		var rw := _font.get_string_size(rs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		_text(Vector2(W - 34 - mw - rw, by + 22), rs, 15, Color("9fe8ff") if world.reserve > 0 else Color("ff7b6b"))
 	if world.tutorial != null and not world.tutorial.finished:
 		_draw_tutorial(world.tutorial)
 
@@ -142,7 +153,7 @@ func _draw_tutorial(tu: Tutorial) -> void:
 	var x := r.position.x + 16.0
 	var head := L.t("TUT_PROGRESS_SHORT", {n = mini(tu.step + 1, Tutorial.STEPS.size()), total = Tutorial.STEPS.size()})
 	_text(Vector2(x, y + 20), head, 12, UiKit.DIM)
-	var skip := L.t("TUT_SKIP_HINT")
+	var skip := L.t("TUT_MENU_HINT_NET") if Net.is_online() else L.t("TUT_SKIP_HINT")
 	_text(Vector2(r.end.x - 16 - _font.get_string_size(skip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, y + 20), skip, 12, UiKit.DIM)
 	var title := L.t(tu.title_key())
 	if tu.gap > 0.0:
@@ -220,6 +231,34 @@ func _text(p: Vector2, s: String, fsize: int, col: Color) -> void:
 
 ## Granada pequena (ícone de HUD, desenhada em pixels).
 var _kit: Texture2D
+
+
+## Botão de montar sacos de areia de um jogador deste PC: "Y" se ele tem controle ligado, senão a tecla (R no
+## WASD, ; nas setas). Em rede, só o do próprio jogador.
+func _build_hint(pid: int) -> String:
+	if Net.is_online() and pid != Net.my_pid:
+		return ""
+	var schemes: Array = InputSetup.schemes_for(0, 1) if Net.is_online() else InputSetup.schemes_for(pid, players)
+	for s in schemes:
+		if s >= InputSetup.PAD0 and s - InputSetup.PAD0 < InputSetup.pads.size():
+			return "Y"
+	if schemes.has(InputSetup.KB_WASD):
+		return "R"
+	if schemes.has(InputSetup.KB_ARROWS):
+		return ";"
+	return ""
+
+
+## Botão desenhado: Y = círculo amarelo do controle; tecla = quadradinho com a letra.
+func _draw_button_hint(p: Vector2, label: String, ready: bool) -> void:
+	var a := 1.0 if ready else 0.35
+	if label == "Y":
+		draw_circle(p + Vector2(6, 6), 6.5, Color(0.95, 0.76, 0.18, a))
+		_text(p + Vector2(2.5, 10.5), "Y", 10, Color(0.1, 0.1, 0.1, a))
+	else:
+		draw_rect(Rect2(p, Vector2(12, 12)), Color(0.12, 0.13, 0.15, a))
+		draw_rect(Rect2(p, Vector2(12, 12)), Color(0.85, 0.87, 0.9, a), false, 1.0)
+		_text(p + Vector2(3, 10.5), label, 10, Color(1, 1, 1, a))
 
 
 func _kit_tex() -> Texture2D:

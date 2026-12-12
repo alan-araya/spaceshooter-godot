@@ -8,15 +8,18 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 - Testes: `godot --headless --path . -- --test` (precisa terminar com `0 falhas`). Só alguns: `-- --test --only=webs,sentinels`
   (nomes de `_test_<nome>` em `tests/sim_tests.gd`).
 - Screenshot de uma missão: `godot --path . -- --mission=4 --autostart --shot=<png> --shot-after=6 --quit-after-shot`
-  (`--mission=N` é a posição na campanha de 10: 2 = Brejo das Rainhas, 5 = Travessia Rubra, 7 = Grutas de Vidro,
-  9 = Templo das Sentinelas; nos testes use o id, `_idx("m3")`).
+  (`--mission=N` é a posição na campanha de 11: 2 = Brejo das Rainhas, 5 = Travessia Rubra, 7 = Grutas de Vidro,
+  9 = Templo das Sentinelas, 10 = Desembarque na Praia Ferrugem; nos testes use o id, `_idx("m3")`).
 - Desempenho: os testes imprimem o perfil por seção do `World.update`; `-- --mission=1 --autostart --stress` mede um frame renderizado.
 - Balanceamento das defesas: `-- --test --probe` (bot parado no gerador, 1 jogador, Soldado; `--probe-diff=dificil`,
   `--probe-players=3`, `--probe-seeds=3`; `--probe=mb` = escolta: o bot acompanha o transporte, `--probe-trace`
   imprime o comboio a cada 2 s) e
   `-- --test --timeline=m3` (estado da missão segundo a segundo). Fases de cristal: `-- --test --probe-retrieve=md,me`
   (bot vai ao coração/altar com o pelotão e o tanque em Seguir, volta com o cristal e monta sacos na extração;
-  `--probe-diff`, `--probe-seeds`; imprime a linha do tempo a cada 15 s).
+  `--probe-diff`, `--probe-seeds`; imprime a linha do tempo a cada 15 s). Desembarque: `-- --test --probe-assault=mf`
+  (bot derruba os poleiros com granadas, finca a bandeira e vai na casamata; barra de apoio). Seguir nas cavernas:
+  `-- --test --probe-follow=md,me` (sem inimigos: mede soldado longe e tanque parado/desistindo).
+  Templo desabando (screenshot): `-- --mission=9 --autostart --temple-demo=3`.
 - Mapas das defesas em camadas: `python -I tools/build_maps.py` (imprime os mapas para colar em missions.gd).
 - Rede com 2 instâncias: host `-- --net-host --mission=3 --net-start-when=2 --net-log --quit-after=30` (pode ser
   `--headless`) e cliente `-- --net-join=127.0.0.1 --net-bot --net-log --quit-after=24`. `-- --loopback` = réplica sem rede.
@@ -36,7 +39,8 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   FPS: `godot --path . --disable-vsync --print-fps -- --mission=5 --autostart --seed=11 --quit-after=40 > fps.txt 2>&1`
   (sempre para arquivo: pelo pipe o número sai errado).
 - Assets das fases de cristal (sentinela, altar, cristais, teia, sacos de areia, chão/rocha da caverna e do templo):
-  `python -I tools/build_cave_assets.py [nomes]` (guia em `docs/ideias/ASSETS_FASES_D_E.md`).
+  `python -I tools/build_cave_assets.py [nomes]` (guia em `docs/ideias/ASSETS_FASES_D_E.md`). Desembarque (lancha,
+  arqueira, poleiro e casamata do Codex em `art_src/codex/`; bandeira por código): `python -I tools/build_landing_assets.py`.
 - Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar]`
   (`support_bar`: ícones da barra de apoio; a redução final para 64 px é no PhotoCraft, veja a docstring)
   (`icon` gera `icon.png` e `icon.ico` na raiz).
@@ -79,3 +83,8 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
    Clima de missão só em `scripts/world/ambience.gd`.
 9. Geração de imagem no Codex: rode as chamadas em SEQUÊNCIA (em paralelo o WSL quebra). Fundo magenta; o
    `process_art.py` remove só o magenta ligado às bordas (sprites têm rosa/roxo por dentro).
+12. **Fase nova = planta baixa.** Sempre que planejar uma fase (documento em `docs/ideias/`), desenhe o mapa num
+   bloco ` ```mapa ` (20 linhas × 40, legenda de `missions.gd`) e as anotações num bloco ` ```planta ` (JSON: título,
+   pontos numerados, zonas, rotas, hordas; formato no topo de `tools/render_plan.py`), gere a planta baixa com
+   `python -I tools/render_plan.py <doc.md>` (→ `docs/ideias/img/<saida>.png`), olhe a imagem e coloque-a no
+   documento. Confira que o tanque alcança os alvos (trechos de 2 casas; o teste `_test_tank_map_coverage`).

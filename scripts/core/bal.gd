@@ -32,6 +32,7 @@ const SOLDIER := {
 	order_radius = 160.0, # ordem do comandante só alcança soldados a até esta distância (~5 casas)
 	attack_hold = 150.0, # em Atacar, para de avançar a esta distância do alvo
 	follow_back = 34.0, follow_row = 22.0, follow_spread = 24.0, # formação atrás do comandante
+	follow_file = 18.0, # caverna: distância entre soldados na fila indiana pelo rastro do comandante
 }
 
 const WEAPONS := {
@@ -119,6 +120,26 @@ const VEHICLES := {
 ## Tanque (o "blindado" da barra de apoio e do item 3) com dono e ordem, como um soldado.
 ## Seguir: anda atrás do comandante; Defender: segura onde recebeu a ordem; Atacar: caça pelo mapa; Normal: patrulha
 ## curta. Não cabe em vão de 1 casa (raio 18 px): o caminho dele só passa por trechos de 2 casas de largura.
+## Templo depois do alarme (settings.collapse / settings.sentinel_regrow): o teto desaba em cima de quem ficou
+## dentro (pedra com aviso no chão, `flight` s antes) e as sentinelas mortas brotam de novo nos nichos vazios
+## longe dos humanos. Intervalos divididos pela pressão da missão (mais pedras e mais sentinelas no Veterano).
+const COLLAPSE := { interval = 1.4, flight = 1.25, radius = 30.0, damage = 2.0, bug_damage = 5.0, scatter = 44.0 }
+const SENTINEL_REGROW := { interval = 14.0, min_dist = 150.0, first = 9.0 }
+
+## DESEMBARQUE (fase F, Praia Ferrugem; docs/ideias/FASE_DESEMBARQUE.md).
+## Arqueira: aranha fixa num poleiro; rajada mirada (com aviso de `warn` s) no humano mais perto com linha livre
+## (rocha, muros, portões e os ouriços '=' param o cuspe; o mar não). `lead`: quanto ela antecipa quem corre.
+## armor: fração do dano de BALA e CHAMAS que a cobertura segura (granada, canhão, plasma, bomba e pedra: cheio).
+const ARCHER := { hp = 10.0, radius = 12.0, reach = 380.0, burst = 3, burst_gap = 0.15, burst_cd = 2.2, warn = 0.4,
+	spit_speed = 300.0, spit_damage = 1.0, spread = 0.1, lead = 0.8, armor = 0.5 }
+## Poleiro: estrutura no penhasco com `archers` arqueiras; enquanto de pé, repõe uma morta em `regrow` s.
+const PERCH := { hp = 60.0, radius = 16.0, armor = 0.7, archers = 2, regrow = 12.0 }
+## Casamata da colmeia: o alvo do objetivo `demolish`. Não solta insetos.
+const BUNKER := { hp = 400.0, radius = 40.0, armor = 0.9 }
+## Lanchas: entram pelo mar (borda esquerda) até `beach_x`, baixam a rampa por `drop_time` s e soltam a tropa.
+## Pressão da praia: as hordas × (low + (high − low) × poleiros vivos / poleiros do mapa).
+const LANDING := { boat_speed = 130.0, beach_x = 54.0, drop_time = 1.0, beach_low = 0.5, beach_high = 1.3 }
+
 const TANK := {
 	follow_dist = 64.0, # distância que mantém do comandante em Seguir
 	leash = 260.0, # em Normal/Defender, persegue alvos só até esta distância da âncora
@@ -179,6 +200,7 @@ const CONVOY := {
 const MERIT := {
 	bug = 1, larva = 1, mother = 12, nest = 30, heart = 120, flower = 5, sentinel = 6,
 	objective = 100, per_surviving_troop = 10, continue_cost = 150, switch = 25,
+	archer = 5, perch = 20, bunker = 100, beachhead = 15,
 }
 
 ## Barra de apoio: o esquadrão gasta MÉRITO da missão (world.merit) para chamar ajuda. Recarga em segundos,

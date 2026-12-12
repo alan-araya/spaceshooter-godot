@@ -3,7 +3,7 @@ extends RefCounted
 ## Grade de tiles: colisão círculo × grade, linha de visão e dano em muros.
 ## Sem dependência de nós/render: roda em testes headless.
 
-enum { GROUND, ROCK, ACID, WALL, GATE, WEB }
+enum { GROUND, ROCK, ACID, WALL, GATE, WEB, WATER } # WATER: mar ('o'): ninguém anda, tiro e cuspe passam
 
 const MODE_HUMAN := 0
 const MODE_BUG := 1
@@ -324,8 +324,14 @@ func block_center(b: int) -> Vector2:
 	return Vector2((b % bc + 1) * tile, (b / bc + 1) * tile)
 
 
-## Bloco livre mais perto de `p` (até 3 casas). -1 se não houver.
+## Bloco livre mais perto de `p` (até 3 casas) que se vê de `p` (sem rocha no meio: senão o tanque iria para o
+## corredor vizinho, do outro lado da parede). Sem nenhum à vista, o mais perto. -1 se não houver.
 func _nearest_block(p: Vector2) -> int:
+	var b0 := _nearest_block_any(p, true)
+	return b0 if b0 >= 0 else _nearest_block_any(p, false)
+
+
+func _nearest_block_any(p: Vector2, need_sight: bool) -> int:
 	var bc := cols - 1
 	var cx := roundi(p.x / tile) - 1
 	var cy := roundi(p.y / tile) - 1
@@ -342,6 +348,8 @@ func _nearest_block(p: Vector2) -> int:
 					continue
 				var b := by * bc + bx
 				if _bfree[b] == 0:
+					continue
+				if need_sight and not line_clear(p, block_center(b), MODE_HUMAN):
 					continue
 				var d := block_center(b).distance_squared_to(p)
 				if d < bd:

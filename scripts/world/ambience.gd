@@ -91,6 +91,16 @@ const PRESETS := {
 		atmo = { fog = 0.12, fog_color = Color(0.30, 0.38, 0.55), wind = Vector2(2, 1), motes = 36,
 			mote_color = Color(0.6, 0.9, 1.0, 0.7), mote_glow = true },
 	},
+	# manhã nublada na praia: luz fria e difusa, sombras fracas, névoa do mar e fumaça
+	overcast = {
+		ambient = Color(0.52, 0.55, 0.62), sun = Color(0.92, 0.94, 1.0), sun_energy = 0.44, sun_height = 0.6,
+		sun_dir = Vector2(0.35, 0.94), shadow_len = 0.5, shadow_alpha = 0.2, lamps = 0.2, glow = 0.7,
+		ground_sat = 0.7, unit_boost = 1.1,
+		grade = { bloom = 0.6, saturation = 0.82, contrast = 1.04, shadow_tint = Color(0.94, 0.97, 1.08),
+			light_tint = Color(1.0, 1.0, 1.02), vignette = 0.3 },
+		atmo = { clouds = 0.3, fog = 0.14, fog_color = Color(0.70, 0.74, 0.80), wind = Vector2(-12, 3), motes = 20,
+			mote_color = Color(0.85, 0.85, 0.85, 0.4) },
+	},
 	# noite: lua fria e alta, postes e lanternas acesos, vaga-lumes verdes
 	night = {
 		ambient = Color(0.28, 0.30, 0.44), sun = Color(0.62, 0.72, 1.0), sun_energy = 0.28, sun_height = 0.62,

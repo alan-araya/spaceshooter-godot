@@ -14,6 +14,7 @@ extends Node
 ##   --select   abre direto a seleção de missões (com --unlockall, todas liberadas)
 ##   --screen=play|single|multi|options   abre direto essa tela do menu (screenshot)
 ##   --cave-demo=SEG   aos SEG segundos leva o cristal, o P1, o pelotão e o tanque à extração e monta sacos de areia
+##   --temple-demo=SEG   aos SEG segundos o P1 pega o cristal com o pelotão dentro do templo (pedras caindo)
 ##                     (screenshot das fases de cristal)
 ##   --test [--probe] [--timeline=m3]   testes headless
 ##   --shot=arquivo.png --shot-after=SEG --quit-after-shot   screenshot
@@ -409,10 +410,19 @@ func show_multi() -> void:
 		Game.save()
 		_select_back = show_multi
 		show_select()
-	loc.add_child(UiKit.button(L.t("MENU_CAMPAIGN"), go, 610))
+	var tut := func() -> void:
+		Game.players = Game.local_players
+		Game.save()
+		start_tutorial(not Game.tutorial_seen)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 10)
+	loc.add_child(brow)
+	brow.add_child(UiKit.button(L.t("MENU_CAMPAIGN"), go, 300))
+	brow.add_child(UiKit.button(L.t("MENU_TUTORIAL_COOP") + (" ✓" if Game.tutorial_done else ""), tut, 300))
 	var net := _panel(box, 640)
 	net.add_child(UiKit.label(L.t("MENU_NET_TITLE"), 18, UiKit.AMBER))
 	net.add_child(UiKit.label(L.t("MENU_NET_HELP"), 14, UiKit.DIM))
+	net.add_child(UiKit.label(L.t("MENU_NET_TUTORIAL_HELP"), 14, UiKit.DIM))
 	net.add_child(UiKit.button(L.t("MENU_NET"), show_net_menu.bind(""), 610))
 	box.add_child(UiKit.button(L.t("BACK"), _play_focus.bind(1), 640))
 	_focus_index(6) # ESCOLHER MISSÃO do co-op neste PC
@@ -537,6 +547,9 @@ func _show_tutorial_result(win: bool) -> void:
 	var t := int(world.time)
 	v.add_child(UiKit.label(L.t("RESULT_TIME", {time = "%d:%02d" % [t / 60, t % 60]}), 17, UiKit.TEXT,
 		HORIZONTAL_ALIGNMENT_CENTER))
+	if Net.is_online(): # em rede: o host leva todos para a missão 1, repete ou volta ao lobby
+		_result_buttons_net(box, win)
+		return
 	var go := func() -> void:
 		Game.mission_index = 0
 		show_briefing()
@@ -603,7 +616,11 @@ func _select_back_go() -> void:
 
 func _briefing_lines(v: VBoxContainer, mission_index: int, difficulty: String, players: int) -> void:
 	var m := Missions.get_mission(mission_index)
-	v.add_child(UiKit.label(L.t("BRIEF_TITLE", {n = mission_index + 1, name = L.t(m.name).to_upper()}), 28, UiKit.AMBER))
+	if mission_index == Missions.TUTORIAL_INDEX:
+		v.add_child(UiKit.label(L.t(m.name).to_upper(), 28, UiKit.AMBER))
+		v.add_child(UiKit.label(L.t("LOBBY_TUTORIAL_TEXT"), 17))
+	else:
+		v.add_child(UiKit.label(L.t("BRIEF_TITLE", {n = mission_index + 1, name = L.t(m.name).to_upper()}), 28, UiKit.AMBER))
 	for line in m.briefing:
 		v.add_child(UiKit.label(L.t(line), 17))
 	v.add_child(UiKit.label(L.t("BRIEF_OBJECTIVE", {text = "@" + m.objective.text}), 17, Color("9fe8ff")))
@@ -805,8 +822,11 @@ func show_lobby() -> void:
 	_briefing_lines(v, Net.lobby_mission, Net.lobby_difficulty, maxi(1, Net.player_count()))
 	var first: Button = null
 	if Net.is_host():
-		var next_mission := func() -> void:
-			Net.set_lobby((Net.lobby_mission + 1) % Missions.count(), Net.lobby_difficulty)
+		var next_mission := func() -> void: # ... → última missão → TREINAMENTO → missão 1 → ...
+			var nxt := Net.lobby_mission + 1
+			if nxt >= Missions.count():
+				nxt = Missions.TUTORIAL_INDEX
+			Net.set_lobby(nxt, Net.lobby_difficulty)
 		var next_diff := func() -> void:
 			var i := Bal.DIFFICULTY_ORDER.find(Net.lobby_difficulty)
 			Net.set_lobby(Net.lobby_mission, Bal.DIFFICULTY_ORDER[(i + 1) % Bal.DIFFICULTY_ORDER.size()])
@@ -872,7 +892,7 @@ func start_mission(seed_v: int = -1, players: int = -1) -> void:
 	world = World.new()
 	world.name = "World"
 	game_root.add_child(world)
-	var difficulty := "facil" if _is_tutorial() else Game.difficulty # o treinamento é sempre no Recruta
+	var difficulty := "facil" if Game.mission_index == Missions.TUTORIAL_INDEX else Game.difficulty # treinamento: sempre Recruta
 	world.setup(Game.mission_index, difficulty, players, seed_v)
 	world.shake_requested.connect(func(a: float): shake = maxf(shake, a))
 	world.shock_requested.connect(stage.add_shock)
@@ -1035,6 +1055,14 @@ func _close_audio() -> void:
 		show_menu()
 
 
+## Fecha o menu que fica por cima da partida em rede; do ÁUDIO, volta para esse menu.
+func _close_overlay() -> void:
+	if _audio_back.is_valid():
+		_close_audio()
+	else:
+		_clear_ui()
+
+
 ## Em rede a partida não pausa: só abre um menu por cima.
 func _show_net_overlay() -> void:
 	var root := _screen_root(0.35)
@@ -1053,7 +1081,7 @@ func _show_net_overlay() -> void:
 func show_result() -> void:
 	screen = Screen.RESULT
 	var win := world.outcome == "victory"
-	if _is_tutorial():
+	if Game.mission_index == Missions.TUTORIAL_INDEX:
 		_show_tutorial_result(win)
 		return
 	if win:
@@ -1141,8 +1169,11 @@ func _physics_process(_delta: float) -> void:
 			_tick_loopback()
 		elif not world.replica:
 			_tick_sim() # (um mundo-réplica nunca simula: acontece por 1 quadro quando o cliente sai da rede)
-		if Input.is_action_just_pressed("pause") and not _overlay:
-			show_pause()
+		if Input.is_action_just_pressed("pause"):
+			if not _overlay:
+				show_pause()
+			else:
+				_close_overlay() # ESC/START de novo fecha o menu de rede (ou volta do ÁUDIO para ele)
 		if Input.is_action_just_pressed("debug_win") and OS.is_debug_build() and not world.replica:
 			world.debug_kill_nests()
 	elif screen == Screen.PAUSED and Input.is_action_just_pressed("pause"):
@@ -1238,6 +1269,19 @@ func _fx_demo() -> void:
 		args.erase("support-demo")
 		world.merit += Bal.SUPPORT.squad.cost + 30
 		world.call_support(world.commanders[0], "squad")
+	if args.has("temple-demo") and world.time >= float(args["temple-demo"]) and world.crystal != null:
+		args.erase("temple-demo") # pega o cristal com o P1 e o pelotão dentro do templo (desabamento, screenshot)
+		var tc: Commander = world.commanders[0]
+		tc.position = world.crystal.p + Vector2(-70, 10)
+		var ti := 0
+		for s in world.soldiers:
+			s.position = tc.position + Vector2(-40 + (ti % 4) * 24, -30 + (ti / 4) * 26)
+			ti += 1
+		world.crystal.carried = true
+		world.crystal.carrier = tc
+		tc.carrying = true
+		world._on_crystal_taken()
+		world.collapse_t = 0.0
 	if args.has("cave-demo") and world.time >= float(args["cave-demo"]):
 		args.erase("cave-demo")
 		_cave_demo()
@@ -1343,6 +1387,15 @@ func _net_log() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		# B do controle (ESC é "pause" e já é tratado em _physics_process): fecha a pausa e o menu de rede
+		if not event.is_action("pause"):
+			if screen == Screen.PAUSED:
+				_resume()
+				return
+			if screen == Screen.PLAYING and _overlay:
+				_close_overlay()
+				get_viewport().set_input_as_handled()
+				return
 		match screen:
 			Screen.PLAY, Screen.OPTIONS:
 				_menu_focus(0 if screen == Screen.PLAY else 1)

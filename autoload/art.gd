@@ -25,6 +25,12 @@ const DEFS := {
 	altar = { h = 2, v = 1, size = Vector2i(48, 64), offset = Vector2(0, -20) }, # 0 com cristal, 1 vazio
 	crystal_cluster = { h = 3, v = 1, size = Vector2i(32, 40), offset = Vector2(0, -12) }, # decoração do '^' na caverna
 	web = { h = 3, v = 3, size = Vector2i(32, 32), offset = Vector2.ZERO }, # colunas: inteira, rasgada, em farrapos; linhas: 3 variações
+	# desembarque (Codex: art_src/codex/{boat,archer,perch,bunker}; tools/build_landing_assets.py; a bandeira é por código)
+	boat = { h = 2, v = 1, size = Vector2i(120, 48), offset = Vector2.ZERO }, # 0 rampa fechada, 1 baixada; proa à direita
+	archer = { h = 2, v = 1, size = Vector2i(56, 56), offset = Vector2.ZERO }, # 0 mirando, 1 aviso da rajada; olha para a direita
+	perch = { h = 2, v = 1, size = Vector2i(56, 56), offset = Vector2(0, -12) }, # 0 inteiro, 1 danificado
+	bunker = { h = 2, v = 1, size = Vector2i(112, 96), offset = Vector2(0, -20) }, # 0 inteira, 1 danificada
+	flag = { h = 2, v = 1, size = Vector2i(32, 48), offset = Vector2(4, -18) }, # 0 enrolada, 1 fincada
 }
 
 ## Texturas de terreno (sem grade de frames).

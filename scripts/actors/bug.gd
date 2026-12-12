@@ -15,6 +15,9 @@ extends Unit
 ## - INVESTIDA com empurrão quando alguém chega perto demais;
 ## - RECUO para o ninho com pouca vida; pare mais rápido quando ameaçada;
 ## - ao perder 1/3 e 2/3 da vida, solta uma ninhada de filhotes (World.damage_enemy).
+## ARQUEIRA (Bal.ARCHER, desembarque): fixa num poleiro, nunca anda. Atira o tempo todo no humano mais perto com
+## linha livre (rocha, muros, portões e ouriços param o cuspe): brilho de aviso de `warn` s e rajada mirada à frente
+## de quem corre. Bala e chamas fazem só metade (cobertura do poleiro).
 ## SENTINELA (Bal.SENTINEL): não anda. Dorme até um humano chegar perto (ela sente através das paredes), levar
 ## dano, uma explosão cair perto, uma vizinha acordar (cadeia) ou soar o alarme; acordada, é uma metralhadora de
 ## gosma: rajadas de cuspe que ATRAVESSAM paredes, muros e teias. Nunca volta a dormir.
@@ -53,6 +56,9 @@ var wake_t := 0.0 # > 0: vai acordar (cadeia/alarme)
 var burst_left := 0
 var burst_t := 0.0
 var aim_at = null
+# arqueira
+var perch = null # Nest "perch" que a repõe
+var warn_t := 0.0 # > 0: brilho de aviso antes da rajada
 
 var _los_t := 0.0 # cache da linha de visão até o humano mais próximo (custo alto)
 var _los_target = null
@@ -81,6 +87,9 @@ func setup(w: World, type: String, x: Vector2, emerge_time: float) -> void:
 		base = Bal.LARVA
 	elif type == "sentinel":
 		base = Bal.SENTINEL
+	elif type == "archer":
+		base = Bal.ARCHER
+		armor = float(base.armor)
 	r = base.radius
 	max_hp = ceilf(base.hp * d.bug_hp)
 	hp = max_hp
@@ -96,6 +105,8 @@ func setup(w: World, type: String, x: Vector2, emerge_time: float) -> void:
 		spitter = w.rng.randf() < Bal.BUG.spitter_chance * aggro
 		smart = w.rng.randf() < Bal.BUG.dodge_chance * aggro
 	spit_cd = w.rng.randf_range(Bal.BUG.spit_cd_min, Bal.BUG.spit_cd_max) / aggro
+	if type == "archer":
+		spit_cd = w.rng.randf_range(0.2, 1.0) # arqueira atira o tempo todo, desde o primeiro segundo
 	birth_cd = Bal.MOTHER.birth_interval * w.rng.randf_range(0.5, 1.0)
 	mortar_cd = Bal.MOTHER.mortar_cd * w.rng.randf_range(0.4, 0.8)
 	Art.apply(visual, type)
@@ -135,6 +146,9 @@ func tick(dt: float) -> void:
 		_dodge_t -= dt
 	if emerge > 0.0:
 		emerge -= dt
+		return
+	if kind == "archer":
+		_tick_archer(dt)
 		return
 	if kind == "sentinel":
 		_tick_sentinel(dt)
@@ -197,6 +211,68 @@ func _tick_sentinel(dt: float) -> void:
 	burst_left = int(S.burst)
 	burst_t = 0.0
 	spit_cd = float(S.burst_cd) / world.diff.aggro
+
+
+func _tick_archer(dt: float) -> void:
+	var A: Dictionary = Bal.ARCHER
+	if warn_t > 0.0:
+		warn_t -= dt
+		if Unit.ok(aim_at):
+			face = lerp_angle(face, (aim_at.position - position).angle(), minf(1.0, dt * 8.0))
+		if warn_t <= 0.0:
+			burst_left = int(A.burst)
+			burst_t = 0.0
+		return
+	if burst_left > 0:
+		burst_t -= dt
+		if burst_t <= 0.0:
+			burst_t = float(A.burst_gap)
+			burst_left -= 1
+			if Unit.ok(aim_at) and _archer_sees(aim_at):
+				_archer_spit(aim_at)
+		return
+	spit_cd -= dt
+	if spit_cd > 0.0:
+		return
+	var t = _archer_target()
+	if t == null:
+		spit_cd = 0.25
+		return
+	aim_at = t
+	warn_t = float(A.warn)
+	spit_cd = float(A.burst_cd) / world.diff.aggro
+
+
+func _archer_sees(h) -> bool:
+	return position.distance_to(h.position) <= float(Bal.ARCHER.reach) and world.grid.line_clear(position, h.position, Grid.MODE_SPIT)
+
+
+## Humano mais próximo no alcance com linha livre (MODE_SPIT: rocha, muros e portões bloqueiam).
+func _archer_target():
+	var near: Array = world.tmp_a
+	world.human_hash.query(position, float(Bal.ARCHER.reach), near)
+	var cands: Array = []
+	for h in near:
+		if not h.dead:
+			cands.append(h)
+	cands.sort_custom(func(a, b): return position.distance_squared_to(a.position) < position.distance_squared_to(b.position))
+	for h in cands:
+		if _archer_sees(h):
+			return h
+	return null
+
+
+func _archer_spit(t) -> void:
+	var A: Dictionary = Bal.ARCHER
+	var d: float = position.distance_to(t.position)
+	var tp: Vector2 = t.position
+	if t.moving: # mira onde o alvo vai estar
+		tp += Vector2(cos(t.face), sin(t.face)) * float(Bal.COMMANDER.speed) * d / float(A.spit_speed) * float(A.lead)
+	var a := (tp - position).angle() + world.rng.randf_range(-A.spread, A.spread)
+	face = a
+	attacking = 0.15
+	world.projectiles.spit(position + Vector2(cos(a), sin(a)) * 14.0, a, float(A.spit_speed), float(A.reach) + 40.0, float(A.spit_damage), false)
+	world.sfx("spit", position.x)
 
 
 ## Humano mais próximo no alcance (o cuspe da sentinela atravessa paredes, muros e teias).
@@ -596,6 +672,17 @@ func _tick_birth(dt: float) -> void:
 
 func sync_visual() -> void:
 	visual.rotation = face
+	if kind == "archer":
+		visual.frame = 1 if warn_t > 0.0 or attacking > 0.0 else 0
+		# aviso da rajada: brilho laranja que pulsa (o jogador tem 0,4 s para se cobrir)
+		var gl := 0.5 + 0.5 * sin(world.time * 40.0)
+		visual.modulate = Color(1.3 + 0.25 * gl, 1.0 + 0.1 * gl, 0.7) if warn_t > 0.0 else Color.WHITE
+		var sa := 1.0
+		if emerge > 0.0:
+			sa = clampf(1.0 - emerge / 0.5, 0.2, 1.0)
+		visual.scale = Vector2(sa, sa)
+		apply_flash()
+		return
 	if kind == "sentinel":
 		visual.frame = 1 if awake else 0
 		var sb := 1.0 + (0.0 if awake else 0.03 * (0.5 + 0.5 * sin(world.time * PI + wob))) # dormindo: respira

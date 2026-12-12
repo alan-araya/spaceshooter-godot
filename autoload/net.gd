@@ -24,7 +24,7 @@ const DEFAULT_PORT := 24565
 const MAX_PLAYERS := 4
 const SNAPSHOT_EVERY := 2 # quadros de física entre snapshots (60/2 = 30 Hz)
 ## Sobe quando o formato de comandos, snapshots ou eventos muda.
-const PROTOCOL := 7
+const PROTOCOL := 9
 const PING_EVERY := 0.5 # s entre pings do host
 const INFO_EVERY := 1.0 # s entre envios da tabela de rede (Tab)
 const INPUT_REDUNDANCY := 4 # cada pacote de comandos leva os 4 últimos (perda de 1–3 pacotes não custa nada)
