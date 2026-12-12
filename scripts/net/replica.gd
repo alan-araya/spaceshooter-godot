@@ -150,6 +150,14 @@ func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -
 	w.outcome_reason = s0.reason
 	w.replica_objective = s0.objective
 	w.stats = s0.stats.duplicate()
+	w.reserve = s0.reserve
+	if w.tutorial != null and s0.has("tut"):
+		var tu: Dictionary = s0.tut
+		w.tutorial.step = tu.step
+		w.tutorial._phase = tu.phase
+		w.tutorial.gap = tu.gap
+		w.tutorial.target = tu.target
+		w.tutorial.finished = tu.finished
 
 	# comandantes
 	for i in mini(w.commanders.size(), s0.cmds.size()):
@@ -252,7 +260,8 @@ func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -
 	var gl: Array = []
 	for gr in s0.gren:
 		var T: float = maxf(gr.T, 0.01)
-		gl.append({ a = gr.a, b = gr.b, T = T, t = minf(gr.frac * T + since, T * 0.999), bomb = gr.bomb, acid = gr.acid })
+		gl.append({ a = gr.a, b = gr.b, T = T, t = minf(gr.frac * T + since, T * 0.999), bomb = gr.bomb, acid = gr.acid,
+			rock = gr.rock })
 	w.projectiles.grenades = gl
 	w.projectiles.queue_redraw()
 	w.projectiles.bullets.queue_redraw()
@@ -299,11 +308,11 @@ func _create(e: Dictionary):
 			var r := Robot.new()
 			r.setup(w, e.p, e.pid, e.order)
 			n = r
-		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER, Snapshot.T.SENTINEL:
+		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER, Snapshot.T.SENTINEL, Snapshot.T.ARCHER:
 			var b := Bug.new()
 			b.setup(w, Snapshot.KIND_OF[e.t], e.p, 0.0)
 			n = b
-		Snapshot.T.NEST, Snapshot.T.HEART:
+		Snapshot.T.NEST, Snapshot.T.HEART, Snapshot.T.PERCH, Snapshot.T.BUNKER:
 			var ne := Nest.new()
 			ne.setup(w, Snapshot.KIND_OF[e.t], e.p)
 			n = ne
@@ -319,6 +328,10 @@ func _create(e: Dictionary):
 			var v := Vehicle.new()
 			v.setup_replica(w, "buggy", false)
 			n = v
+		Snapshot.T.BOAT:
+			var vb := Vehicle.new()
+			vb.setup_replica(w, "boat", false)
+			n = vb
 		_:
 			var d := Vehicle.new()
 			d.setup_replica(w, "dropship", e.get("flip", false))
@@ -350,7 +363,8 @@ func _apply_ent(n, e: Dictionary, f: float, dt: float) -> void:
 			if n.pid != e.pid: # o tanque mudou de dono (jogador saiu)
 				n.pid = e.pid
 				n.paint()
-		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER, Snapshot.T.SENTINEL:
+		Snapshot.T.BUG, Snapshot.T.LARVA, Snapshot.T.MOTHER, Snapshot.T.SENTINEL, Snapshot.T.ARCHER:
+			n.warn_t = 0.1 if e.warn else 0.0
 			n.face = f
 			n.moving = e.moving
 			n.walk_t = e.walk
@@ -364,7 +378,7 @@ func _apply_ent(n, e: Dictionary, f: float, dt: float) -> void:
 			if n.spitter != e.spitter:
 				n.spitter = e.spitter
 				n.visual.modulate = Color(0.85, 1.0, 0.8) if n.spitter else Color.WHITE
-		Snapshot.T.NEST, Snapshot.T.HEART:
+		Snapshot.T.NEST, Snapshot.T.HEART, Snapshot.T.PERCH, Snapshot.T.BUNKER:
 			n.flash = 0.1 if e.flash else 0.0
 			n.hp = e.hp * n.max_hp
 			n.pulse += dt
@@ -379,6 +393,9 @@ func _apply_ent(n, e: Dictionary, f: float, dt: float) -> void:
 			n.visible = e.visible
 		Snapshot.T.DROPSHIP:
 			n.visible = e.visible
+		Snapshot.T.BOAT:
+			n.visible = e.visible
+			n.phase = "drop" if e.ramp else "in"
 
 
 func _rebuild_lists() -> void:

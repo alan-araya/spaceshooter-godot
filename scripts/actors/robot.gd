@@ -143,11 +143,14 @@ func _tick_follow(dt: float) -> void:
 			held = false
 			_stuck_t = 0.0
 		return
-	if dc <= fd * 1.25:
+	if dc <= fd * 1.25 and world.grid.line_clear(position, cmd.position, Grid.MODE_HUMAN):
 		_stuck_t = 0.0
 		return
-	# ponto a follow_dist do comandante, do lado de onde o tanque vem (atrás dele, sem dar a volta)
-	var dest := cmd.position + (position - cmd.position).normalized() * fd
+	# ponto a follow_dist atrás do comandante PELO RASTRO dele: sempre no corredor por onde ele passou (um ponto
+	# "em linha reta" cairia do outro lado da rocha nas cavernas e o tanque iria parar num beco)
+	var dest := cmd.trail_point(fd)
+	if dest.distance_to(cmd.position) < fd * 0.5: # rastro curto (acabou de renascer): ponto ao lado dele
+		dest = cmd.position + (position - cmd.position).normalized() * fd
 	var before := position
 	var k := 1.35 if dc > fd * 3.0 else 1.0 # longe: acelera para alcançar
 	var went := _drive(dest, k, dt)
