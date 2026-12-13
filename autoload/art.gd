@@ -20,10 +20,17 @@ const DEFS := {
 	turret_base = { h = 1, v = 1, size = Vector2i(44, 44), offset = Vector2(0, -4) },
 	turret_gun = { h = 1, v = 1, size = Vector2i(48, 20), offset = Vector2.ZERO },
 	relay = { h = 1, v = 1, size = Vector2i(40, 60), offset = Vector2(0, -16) },
+	# fases da caverna e do templo (tools/build_cave_assets.py; docs/ideias/ASSETS_FASES_D_E.md)
+	sentinel = { h = 2, v = 1, size = Vector2i(56, 56), offset = Vector2.ZERO }, # 0 dormente, 1 acordada; olha para a direita
+	altar = { h = 2, v = 1, size = Vector2i(48, 64), offset = Vector2(0, -20) }, # 0 com cristal, 1 vazio
+	crystal_cluster = { h = 3, v = 1, size = Vector2i(32, 40), offset = Vector2(0, -12) }, # decoração do '^' na caverna
+	web = { h = 3, v = 3, size = Vector2i(32, 32), offset = Vector2.ZERO }, # colunas: inteira, rasgada, em farrapos; linhas: 3 variações
 }
 
 ## Texturas de terreno (sem grade de frames).
-const TERRAIN := ["ground_sand", "rock_top", "cliff", "creep_ground"]
+const TERRAIN := ["ground_sand", "rock_top", "cliff", "creep_ground",
+	"ground_cave", "ground_cave_vein", "rock_cave", "cliff_cave",
+	"ground_temple", "ground_temple_vein", "rock_temple", "cliff_temple"]
 
 var _tex := {}
 var _img := {}

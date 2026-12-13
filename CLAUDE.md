@@ -5,12 +5,18 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 ## Comandos
 - Godot: `D:\Godot Global\Godot_v4.8-beta3\Godot_v4.8-beta3_win64_console.exe` (o MCP `godot` usa o mesmo).
 - Depois de criar/renomear um script com `class_name`: `godot --headless --path . --import` (regera o cache de classes).
-- Testes: `godot --headless --path . -- --test` (precisa terminar com `0 falhas`).
-- Screenshot de uma missão: `godot --path . -- --mission=3 --autostart --shot=<png> --shot-after=6 --quit-after-shot`.
+- Testes: `godot --headless --path . -- --test` (precisa terminar com `0 falhas`). Só alguns: `-- --test --only=webs,sentinels`
+  (nomes de `_test_<nome>` em `tests/sim_tests.gd`).
+- Screenshot de uma missão: `godot --path . -- --mission=4 --autostart --shot=<png> --shot-after=6 --quit-after-shot`
+  (`--mission=N` é a posição na campanha de 10: 2 = Brejo das Rainhas, 5 = Travessia Rubra, 7 = Grutas de Vidro,
+  9 = Templo das Sentinelas; nos testes use o id, `_idx("m3")`).
 - Desempenho: os testes imprimem o perfil por seção do `World.update`; `-- --mission=1 --autostart --stress` mede um frame renderizado.
 - Balanceamento das defesas: `-- --test --probe` (bot parado no gerador, 1 jogador, Soldado; `--probe-diff=dificil`,
-  `--probe-players=3`, `--probe-seeds=3`) e
-  `-- --test --timeline=m3` (estado da missão segundo a segundo).
+  `--probe-players=3`, `--probe-seeds=3`; `--probe=mb` = escolta: o bot acompanha o transporte, `--probe-trace`
+  imprime o comboio a cada 2 s) e
+  `-- --test --timeline=m3` (estado da missão segundo a segundo). Fases de cristal: `-- --test --probe-retrieve=md,me`
+  (bot vai ao coração/altar com o pelotão e o tanque em Seguir, volta com o cristal e monta sacos na extração;
+  `--probe-diff`, `--probe-seeds`; imprime a linha do tempo a cada 15 s).
 - Mapas das defesas em camadas: `python -I tools/build_maps.py` (imprime os mapas para colar em missions.gd).
 - Rede com 2 instâncias: host `-- --net-host --mission=3 --net-start-when=2 --net-log --quit-after=30` (pode ser
   `--headless`) e cliente `-- --net-join=127.0.0.1 --net-bot --net-log --quit-after=24`. `-- --loopback` = réplica sem rede.
@@ -21,7 +27,7 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   `--room-server=URL` troca o servidor, `--net-relay` (nos dois) força o relay TURN, `--net-menu` abre a tela de rede.
   Chaves da Cloudflare e do TURN nunca vão para o repositório: ficam nos segredos do Worker.
 - Visual: `-- --gfx=alto|medio|baixo`, `-- --seed=N` (screenshot repetível), `-- --shot-all=PASTA --shot-after=8`
-  (as seis missões numa janela só). `-- --fx-demo=SEG` dispara uma explosão ao lado do P1 e
+  (todas as missões numa janela só). `-- --fx-demo=SEG` dispara uma explosão ao lado do P1 e
   `-- --hurt-demo=SEG` o aviso de dano, para screenshot (só visual); `-- --support-demo=SEG` dá mérito e chama
   um esquadrão (barra de apoio em recarga). Relevo dos sprites:
   `python -I tools/build_normals.py` (rode depois de mudar um sprite). Muros: `python -I tools/build_structures.py`.
@@ -29,6 +35,8 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   caminho na variável BLENDER). Depois de gerar PNG novo: `godot --headless --path . --import`.
   FPS: `godot --path . --disable-vsync --print-fps -- --mission=5 --autostart --seed=11 --quit-after=40 > fps.txt 2>&1`
   (sempre para arquivo: pelo pipe o número sai errado).
+- Assets das fases de cristal (sentinela, altar, cristais, teia, sacos de areia, chão/rocha da caverna e do templo):
+  `python -I tools/build_cave_assets.py [nomes]` (guia em `docs/ideias/ASSETS_FASES_D_E.md`).
 - Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar]`
   (`support_bar`: ícones da barra de apoio; a redução final para 64 px é no PhotoCraft, veja a docstring)
   (`icon` gera `icon.png` e `icon.ico` na raiz).
@@ -36,7 +44,8 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   `Windows Desktop` de `export_presets.cfg` (versionado; é o mesmo do Projeto → Exportar) e os modelos de exportação
   instalados. Tela cheia só no build via `window/size/mode.release=3`. Nunca copie o editor como executável.
 - PDF de um documento: `python -I -X utf8 tools/build_pdf.py docs/DEVELOPMENT_JOURNEY.md` (usa o Chrome/Edge).
-- Manual de campo: `-- --manual=N` abre na página N (screenshot). Menu ÁUDIO: `-- --audio-menu`.
+- Manual de campo: `-- --manual=N` abre na página N (screenshot). Menu ÁUDIO: `-- --audio-menu`. Telas do menu:
+  `-- --screen=play|single|multi|options`; seleção de missões: `-- --select --unlockall`.
 - Música do menu: `python -I tools/build_music.py` e depois o SoundCraft normaliza (comando na docstring) →
   `assets/audio/music_menu.wav`. Volumes por canal em `Game.volume` (Music, SFX, UI), aplicados por `Sfx.apply_volumes`.
 - Treinamento (fase tutorial, `scripts/sim/tutorial.gd`, mapa `Missions.TUTORIAL`): `-- --tutorial`

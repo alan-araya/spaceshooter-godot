@@ -11,6 +11,10 @@ extends Node
 ##   --fx-demo=SEG   aos SEG segundos dispara efeitos de explosão ao lado do P1 (só visual, para screenshot)
 ##   --hurt-demo=SEG   aos SEG segundos dispara o aviso de dano na tela
 ##   --support-demo=SEG   aos SEG segundos dá mérito e chama um esquadrão (screenshot da barra de apoio)
+##   --select   abre direto a seleção de missões (com --unlockall, todas liberadas)
+##   --screen=play|single|multi|options   abre direto essa tela do menu (screenshot)
+##   --cave-demo=SEG   aos SEG segundos leva o cristal, o P1, o pelotão e o tanque à extração e monta sacos de areia
+##                     (screenshot das fases de cristal)
 ##   --test [--probe] [--timeline=m3]   testes headless
 ##   --shot=arquivo.png --shot-after=SEG --quit-after-shot   screenshot
 ##   --shot-all=PASTA [--shot-after=SEG]   uma janela só: joga cada missão SEG segundos e salva mN.png
@@ -28,7 +32,7 @@ extends Node
 ##     mostra a pergunta de primeira vez
 ##   --net-join-code=CÓDIGO   entra numa sala online · --net-relay força o relay TURN (teste) · --net-menu abre a tela de rede
 
-enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, AUDIO }
+enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, AUDIO, PLAY, SINGLE, MULTI, OPTIONS }
 
 const STEP := 1.0 / 60.0
 
@@ -52,7 +56,9 @@ var _overlay := false # menu de rede aberto sobre o jogo (a partida continua)
 var _last_ip := "127.0.0.1"
 var _loop_sim: World # --loopback: mundo-fantasma que simula
 var _audio_back := Callable() # para onde o menu ÁUDIO volta
+var _select_back := Callable() # para onde a seleção de missões volta (SINGLEPLAYER ou MULTIPLAYER)
 const AUDIO_LABELS := { master = "AUDIO_MASTER", music = "AUDIO_MUSIC", sfx = "AUDIO_SFX", ui = "AUDIO_UI" }
+const DIFF_DESC := { facil = "MENU_DIFF_FACIL", normal = "MENU_DIFF_NORMAL", dificil = "MENU_DIFF_DIFICIL" }
 var _log_t := 0.0
 
 
@@ -132,6 +138,22 @@ func _ready() -> void:
 		return
 	if args.has("audio-menu"): # screenshot do menu ÁUDIO
 		show_audio(show_menu)
+		return
+	if args.has("select"): # screenshot da seleção de missões
+		show_select()
+		return
+	if args.has("screen"): # screenshot das telas do menu: play, single, multi, options
+		match String(args.screen):
+			"play":
+				show_play()
+			"single":
+				show_single()
+			"multi":
+				show_multi()
+			"options":
+				show_options()
+			_:
+				show_menu()
 		return
 	if args.has("tutorial-offer"):
 		show_tutorial_offer()
@@ -252,53 +274,179 @@ func show_menu() -> void:
 	_background(root)
 	var logo := UiKit.label(L.t("GAME_TITLE"), 84, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER)
 	logo.add_theme_constant_override("outline_size", 14)
-	logo.position = Vector2(0, 70)
+	logo.position = Vector2(0, 90)
 	logo.size = Vector2(1280, 100)
 	root.add_child(logo)
 	var sub := UiKit.label(L.t("MENU_TAGLINE"), 20, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	sub.position = Vector2(0, 170)
+	sub.position = Vector2(0, 192)
 	sub.size = Vector2(1280, 30)
 	root.add_child(sub)
-	var box := _center_box(root, 170)
-	var play := UiKit.button(L.t("MENU_PLAY"), show_select)
+	_merit_badge(root)
+	var box := _center_box(root, 110)
+	var play := UiKit.button(L.t("MENU_PLAY"), show_play, 420)
 	box.add_child(play)
-	box.add_child(UiKit.button(L.t("MENU_NET"), show_net_menu.bind("")))
-	var cycle_players := func() -> void:
-		Game.players = Game.players % 4 + 1
+	box.add_child(UiKit.button(L.t("MENU_OPTIONS"), show_options, 420))
+	box.add_child(UiKit.button(L.t("MENU_MANUAL"), show_manual.bind(_menu_focus.bind(2), L.t("MANUAL_BACK_TO_MENU")), 420))
+	box.add_child(UiKit.button(L.t("MENU_QUIT"), func(): get_tree().quit(), 420))
+	play.grab_focus.call_deferred()
+
+
+## Volta ao menu principal com o foco no botão `i` (0 = JOGAR, 1 = OPÇÕES, 2 = MANUAL).
+func _menu_focus(i: int) -> void:
+	show_menu()
+	_focus_index(i)
+
+
+## Méritos da carreira no canto superior direito (menu e telas de jogar).
+func _merit_badge(root: Control) -> void:
+	var panel := PanelContainer.new()
+	panel.position = Vector2(1280 - 24 - 180, 22)
+	panel.custom_minimum_size = Vector2(180, 0)
+	root.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	panel.add_child(v)
+	v.add_child(UiKit.label(L.t("MENU_MERITS"), 13, UiKit.DIM, HORIZONTAL_ALIGNMENT_RIGHT))
+	v.add_child(UiKit.label(str(Game.merit_total), 28, UiKit.AMBER, HORIZONTAL_ALIGNMENT_RIGHT))
+
+
+## Título de uma tela do menu (JOGAR, SINGLEPLAYER, OPÇÕES...).
+func _menu_screen(title: String, merit: bool = true) -> VBoxContainer:
+	var root := _screen_root()
+	_background(root)
+	if merit:
+		_merit_badge(root)
+	var box := _center_box(root)
+	box.add_child(UiKit.label(title, 34, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
+	return box
+
+
+## Linha de opções em que uma está escolhida (dificuldade, jogadores). `items` = [[valor, texto], ...].
+func _choice_row(items: Array, current, on_pick: Callable, w: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for it in items:
+		var b := UiKit.button(str(it[1]), on_pick.bind(it[0]), w)
+		if it[0] == current:
+			UiKit.mark_selected(b)
+		row.add_child(b)
+	return row
+
+
+## Bloco "DIFICULDADE" com Recruta / Soldado / Veterano e as tropas do nível escolhido. `again` refaz a tela.
+func _difficulty_block(v: VBoxContainer, again: Callable) -> void:
+	v.add_child(UiKit.label(L.t("MENU_DIFF_TITLE"), 18, UiKit.AMBER))
+	var items: Array = []
+	for k in Bal.DIFFICULTY_ORDER:
+		items.append([k, L.t(Bal.DIFFICULTY[k].label).to_upper()])
+	var pick := func(k: String) -> void:
+		Game.difficulty = k
 		Game.save()
-		show_menu()
-		_focus_index(2)
-	box.add_child(UiKit.button(L.t("MENU_PLAYERS", {n = Game.players}), cycle_players))
-	var dl := L.t(Bal.DIFFICULTY[Game.difficulty].label)
-	var cycle_diff := func() -> void:
-		var i := Bal.DIFFICULTY_ORDER.find(Game.difficulty)
-		Game.difficulty = Bal.DIFFICULTY_ORDER[(i + 1) % Bal.DIFFICULTY_ORDER.size()]
+		Sfx.play("ui_ok")
+		again.call()
+		_focus_index(Bal.DIFFICULTY_ORDER.find(k))
+	v.add_child(_choice_row(items, Game.difficulty, pick, 196))
+	var d: Dictionary = Bal.DIFFICULTY[Game.difficulty]
+	v.add_child(UiKit.label(L.t(DIFF_DESC[Game.difficulty]), 14, UiKit.DIM))
+	v.add_child(UiKit.label(L.t("MENU_DIFF_TROOPS", {t = d.troops}), 14, UiKit.DIM))
+
+
+## JOGAR: um jogador ou vários.
+func show_play() -> void:
+	screen = Screen.PLAY
+	Sfx.play("ui_ok")
+	var box := _menu_screen(L.t("MENU_PLAY"))
+	var single := UiKit.button(L.t("MENU_SINGLE"), show_single, 520)
+	box.add_child(single)
+	box.add_child(UiKit.label(L.t("MENU_SINGLE_HELP"), 14, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UiKit.button(L.t("MENU_MULTI"), show_multi, 520))
+	box.add_child(UiKit.label(L.t("MENU_MULTI_HELP"), 14, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UiKit.button(L.t("BACK"), _menu_focus.bind(0), 520))
+	single.grab_focus.call_deferred()
+
+
+## SINGLEPLAYER: dificuldade e campanha (1 jogador neste PC).
+func show_single() -> void:
+	screen = Screen.SINGLE
+	var box := _menu_screen(L.t("MENU_SINGLE"))
+	var v := _panel(box, 640)
+	_difficulty_block(v, show_single)
+	var go := func() -> void:
+		Game.players = 1
 		Game.save()
-		show_menu()
-		_focus_index(3)
-	box.add_child(UiKit.button(L.t("MENU_DIFFICULTY", {d = dl.to_upper()}), cycle_diff))
+		_select_back = show_single
+		show_select()
+	box.add_child(UiKit.button(L.t("MENU_CAMPAIGN"), go, 640))
+	box.add_child(UiKit.button(L.t("BACK"), _play_focus.bind(0), 640))
+	_focus_index(3) # ESCOLHER MISSÃO (a dificuldade fica logo acima)
+
+
+## MULTIPLAYER: dificuldade, co-op neste PC (2 a 4) ou em rede.
+func show_multi() -> void:
+	screen = Screen.MULTI
+	var box := _menu_screen(L.t("MENU_MULTI"))
+	var v := _panel(box, 640)
+	_difficulty_block(v, show_multi)
+	var loc := _panel(box, 640)
+	loc.add_child(UiKit.label(L.t("MENU_LOCAL_TITLE"), 18, UiKit.AMBER))
+	loc.add_child(UiKit.label(L.t("MENU_LOCAL_HELP"), 14, UiKit.DIM))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	loc.add_child(row)
+	var pl := UiKit.label(L.t("MENU_LOCAL_PLAYERS"), 18, UiKit.TEXT)
+	pl.custom_minimum_size = Vector2(196, 0)
+	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(pl)
+	var pick := func(n: int) -> void:
+		Game.local_players = n
+		Game.save()
+		Sfx.play("ui_ok")
+		show_multi()
+		_focus_index(3 + n - 2)
+	row.add_child(_choice_row([[2, "2"], [3, "3"], [4, "4"]], Game.local_players, pick, 124))
+	var go := func() -> void:
+		Game.players = Game.local_players
+		Game.save()
+		_select_back = show_multi
+		show_select()
+	loc.add_child(UiKit.button(L.t("MENU_CAMPAIGN"), go, 610))
+	var net := _panel(box, 640)
+	net.add_child(UiKit.label(L.t("MENU_NET_TITLE"), 18, UiKit.AMBER))
+	net.add_child(UiKit.label(L.t("MENU_NET_HELP"), 14, UiKit.DIM))
+	net.add_child(UiKit.button(L.t("MENU_NET"), show_net_menu.bind(""), 610))
+	box.add_child(UiKit.button(L.t("BACK"), _play_focus.bind(1), 640))
+	_focus_index(6) # ESCOLHER MISSÃO do co-op neste PC
+
+
+## Volta à tela JOGAR com o foco no botão `i` (0 = SINGLEPLAYER, 1 = MULTIPLAYER).
+func _play_focus(i: int) -> void:
+	show_play()
+	_focus_index(i)
+
+
+## OPÇÕES: gráficos, áudio e idioma.
+func show_options() -> void:
+	screen = Screen.OPTIONS
+	Sfx.play("ui_ok")
+	var box := _menu_screen(L.t("MENU_OPTIONS"), false)
 	var cycle_gfx := func() -> void:
 		Game.gfx = (Game.gfx + 2) % 3 # alto → médio → baixo → alto
 		Game.save()
-		show_menu()
-		_focus_index(4)
-	box.add_child(UiKit.button(L.t("MENU_GFX", {g = "@" + Game.GFX_LABELS[Game.gfx]}), cycle_gfx))
+		show_options()
+		_focus_index(0)
+	var gfx := UiKit.button(L.t("MENU_GFX", {g = "@" + Game.GFX_LABELS[Game.gfx]}), cycle_gfx, 520)
+	box.add_child(gfx)
 	var audio_back := func() -> void:
-		show_menu()
-		_focus_index(5)
-	box.add_child(UiKit.button(L.t("MENU_AUDIO"), show_audio.bind(audio_back)))
-	box.add_child(UiKit.button(L.t("MENU_MANUAL"), show_manual.bind(show_menu, L.t("MANUAL_BACK_TO_MENU"))))
+		show_options()
+		_focus_index(1)
+	box.add_child(UiKit.button(L.t("MENU_AUDIO"), show_audio.bind(audio_back), 520))
 	var cycle_lang := func() -> void:
 		Game.cycle_language()
-		show_menu()
-		_focus_index(7)
-	box.add_child(UiKit.button(L.t("MENU_LANGUAGE", {name = Game.LANGUAGE_NAMES[Game.language]}), cycle_lang))
-	box.add_child(UiKit.button(L.t("MENU_QUIT"), func(): get_tree().quit()))
-	var foot := UiKit.label(L.t("MENU_FOOTER", {m = Game.merit_total}), 13, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	foot.position = Vector2(0, 690)
-	foot.size = Vector2(1280, 20)
-	root.add_child(foot)
-	play.grab_focus.call_deferred()
+		show_options()
+		_focus_index(2)
+	box.add_child(UiKit.button(L.t("MENU_LANGUAGE", {name = Game.LANGUAGE_NAMES[Game.language]}), cycle_lang, 520))
+	box.add_child(UiKit.button(L.t("BACK"), _menu_focus.bind(1), 520))
+	gfx.grab_focus.call_deferred()
 
 
 func _focus_index(i: int) -> void:
@@ -412,28 +560,45 @@ func _begin_from_briefing() -> void:
 func show_select() -> void:
 	screen = Screen.SELECT
 	Sfx.play("ui_ok")
-	var root := _screen_root()
-	_background(root)
-	var box := _center_box(root)
-	box.add_child(UiKit.label(L.t("SELECT_TITLE"), 34, UiKit.AMBER, HORIZONTAL_ALIGNMENT_CENTER))
-	box.add_child(UiKit.label(L.t("SELECT_MERIT", {m = Game.merit_total}), 16, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	var box := _menu_screen(L.t("SELECT_TITLE"))
 	var tut := UiKit.button(L.t("SELECT_TUTORIAL") + (" ✓" if Game.tutorial_done else ""),
-		func(): start_tutorial(not Game.tutorial_seen), 520)
+		func(): start_tutorial(not Game.tutorial_seen), 820)
 	box.add_child(tut)
+	# duas colunas, na ordem da campanha (1–5 à esquerda, 6–10 à direita): 10 missões cabem na tela
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 10)
+	box.add_child(cols)
+	var half := ceili(Missions.count() / 2.0)
+	var lists: Array = []
+	for k in 2:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 10)
+		cols.add_child(v)
+		lists.append(v)
 	var first: Button = null
 	for i in Missions.count():
 		var m := Missions.get_mission(i)
-		var done := " ✓" if Game.completed.has(i) else ""
+		var done := " ✓" if Game.is_completed(i) else ""
 		var pick := func() -> void:
 			Game.mission_index = i
 			show_briefing()
-		var b := UiKit.button(L.t("SELECT_ITEM", {n = i + 1, name = "@" + m.name}) + done, pick, 520)
-		b.disabled = i >= Game.unlocked and not args.has("unlockall")
-		box.add_child(b)
+		var b := UiKit.button(L.t("SELECT_ITEM", {n = i + 1, name = "@" + m.name}) + done, pick, 405)
+		b.disabled = not Game.is_unlocked(i) and not args.has("unlockall")
+		lists[0 if i < half else 1].add_child(b)
 		if first == null and not b.disabled:
 			first = b
-	box.add_child(UiKit.button(L.t("BACK"), show_menu, 520))
+	box.add_child(UiKit.button(L.t("BACK"), _select_back_go, 820))
 	(first if first != null else tut).grab_focus.call_deferred()
+
+
+## VOLTAR da seleção de missões: para a tela de onde veio (SINGLEPLAYER ou MULTIPLAYER).
+func _select_back_go() -> void:
+	if _select_back.is_valid():
+		_select_back.call()
+	elif Game.players > 1:
+		show_multi()
+	else:
+		show_single()
 
 
 func _briefing_lines(v: VBoxContainer, mission_index: int, difficulty: String, players: int) -> void:
@@ -532,7 +697,7 @@ func show_net_menu(message: String = "") -> void:
 	var join_btn := UiKit.button(L.t("NET_JOIN"), func(): _join(ip.text.strip_edges()), 240)
 	row.add_child(join_btn)
 	ip.text_submitted.connect(func(t: String): _join(t.strip_edges()))
-	box.add_child(UiKit.button(L.t("BACK"), show_menu, 640))
+	box.add_child(UiKit.button(L.t("BACK"), show_multi, 640))
 	host_btn.grab_focus.call_deferred()
 
 
@@ -1073,6 +1238,37 @@ func _fx_demo() -> void:
 		args.erase("support-demo")
 		world.merit += Bal.SUPPORT.squad.cost + 30
 		world.call_support(world.commanders[0], "squad")
+	if args.has("cave-demo") and world.time >= float(args["cave-demo"]):
+		args.erase("cave-demo")
+		_cave_demo()
+
+
+## Depuração (screenshot): cristal com o P1 na extração, pelotão e tanque em volta e dois conjuntos de sacos.
+func _cave_demo() -> void:
+	var c: Commander = world.commanders[0]
+	if world.crystal == null or world.extraction == Vector2.INF:
+		return
+	c.position = world.extraction + Vector2(40, -20)
+	world.crystal.carried = true
+	world.crystal.carrier = c
+	c.carrying = true
+	world._on_crystal_taken()
+	var i := 0
+	for s in world.soldiers:
+		s.position = c.position + Vector2(-30 + (i % 3) * 22, 30 + (i / 3) * 20)
+		i += 1
+	for rb in world.robots:
+		rb.position = c.position + Vector2(-60, -50)
+	if world.settings.get("sandbags", false):
+		for f in [0.0, -PI / 2.0]:
+			c.face = f
+			c.sandbag_kits = 3
+			c.build_cells = []
+			for cell in world.sandbag_plan(c):
+				if world.sandbag_cell_ok(cell):
+					c.build_cells.append(cell)
+			world.place_sandbags(c)
+	c.face = 0.0
 
 
 ## Pulso vermelho na tela quando um comandante DESTE jogador perde vida (só leitura do estado).
@@ -1147,12 +1343,19 @@ func _net_log() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if screen in [Screen.SELECT, Screen.BRIEFING]:
-			show_menu()
-		elif screen == Screen.NET_MENU:
-			show_menu()
-		elif screen == Screen.AUDIO:
-			_close_audio()
+		match screen:
+			Screen.PLAY, Screen.OPTIONS:
+				_menu_focus(0 if screen == Screen.PLAY else 1)
+			Screen.SINGLE, Screen.MULTI:
+				_play_focus(0 if screen == Screen.SINGLE else 1)
+			Screen.SELECT:
+				_select_back_go()
+			Screen.BRIEFING:
+				show_select()
+			Screen.NET_MENU:
+				show_multi()
+			Screen.AUDIO:
+				_close_audio()
 
 
 ## Screenshot de todas as missões numa execução só (comparar antes/depois sem abrir seis janelas).

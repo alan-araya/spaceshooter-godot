@@ -14,10 +14,17 @@ extends RefCounted
 ##  #  rocha / platô             E  ponto de extração   T  metralhadora de ponto
 ##  ^  formação alienígena       1 reforço  2 ataque aéreo  3 blindado
 ##  ~  ácido (tiros passam)      4 lança-chamas  5 plasma  6 granadas
-##  =  muro destrutível
-##  +  portão (humanos passam, insetos derrubam)
+##  =  muro destrutível           D  sentinela (aranha dormente que cospe; Bal.SENTINEL)
+##  +  portão (humanos passam,    R  tanque aliado que já começa em campo (em Seguir, um por comandante)
+##     insetos derrubam)          K  cristal num altar (retrieve sem coração; pegar soa o alarme)
+##  w  teia (humanos e o tanque não passam, insetos sim; tiros param nela e a ferem; Bal.WEB)
 ##
-## OBJETIVOS: eliminate | nests | switches | survive (tempo) | hold (cota de abates) | retrieve | tutorial (TUTORIAL)
+## OBJETIVOS: eliminate | nests | switches | survive (tempo) | hold (cota de abates) | tutorial (TUTORIAL)
+##   | retrieve (matar o coração 'H' ou pegar o cristal do altar 'K' e levá-lo até 'E')
+##   | escort (levar o gerador 'G' pela estrada ':' até 'E'; Bal.CONVOY. Barricadas '=' na estrada seguram o comboio)
+## A ordem de LIST é a ordem da campanha; o progresso salvo usa o id (Game.completed), não o índice.
+## settings.bloom_rate: multiplica a velocidade de abertura das flores (0.5 = abrem na metade do ritmo).
+## settings.explosives_break_walls: granadas e plasma do jogador ferem muros '=' e portões '+' (só onde ligado).
 ## settings.hordes = { start, interval, size_min, size_max, edges = "nsew", mother_chance }: hordas pelas bordas
 ##   (depois de 60 s, mother_chance é a chance de uma matriarca vir junto).
 ##   Em defesas (survive/hold) vêm até o fim; nas outras, enquanto houver ninhos.
@@ -33,6 +40,17 @@ extends RefCounted
 ##   (frequência desde o início, crescimento por minuto e menor intervalo). Ausente = 1.
 ## settings.ease = { dificil = 0.85 }: alivia a dificuldade inteira da missão naquele nível: multiplica o ritmo
 ##   de nascimento (ninhos, hordas, matriarcas, cota de abates) e a escalada, e espaça as emboscadas. Ausente = 1.
+## settings.hordes.after_crystal = { ...campos de hordes }: quando o cristal é pego, estes valores substituem os de
+##   hordes (start conta a partir dali) e as hordas seguem até a extração. after_crystal.waves = { on, off }: ondas
+##   de `on` s com `off` s de calma entre elas.
+## settings.hordes.always: hordas a missão inteira (sem isso, fora das defesas elas param quando os ninhos acabam).
+## settings.hordes.spots = [[x, y], ...] e spot_share: tocas dentro do mapa; cada grupo sai de uma delas com essa
+##   chance (longe dos humanos), senão de uma borda.
+## settings.hordes.mothers = { start, interval, after, edges, escort }: uma matriarca com escolta pelas bordas a cada
+##   `interval` s (`after` depois do alarme do cristal).
+## settings.webs_regrow: teia derrubada volta depois de N s, se não houver humano a 3 casas.
+## settings.sandbags: libera os sacos de areia (tecla própria; Bal.SANDBAG).
+## settings.extraction_wait: com o cristal na zona de 'E', a nave chega em N s (o portador espera na zona).
 
 const LIST := [
 	{
@@ -67,6 +85,43 @@ const LIST := [
 			"..,,.........##...........###...........",
 			".,,,........###............#............",
 			".............#..........................",
+		],
+	},
+	{
+		id = "ma", name = "MA_NAME", theme = "swamp", ambience = "dawn",
+		briefing = [
+			"MA_BRIEF_1",
+			"MA_BRIEF_2",
+			"MA_BRIEF_3",
+			"MA_BRIEF_4",
+		],
+		objective = { type = "nests", text = "MA_OBJ" },
+		# brejo: 5 ninhos ao lado de canteiros; a pressão vem das matriarcas, não das bordas
+		settings = { max_flowers = 7, ambush = false, pickup_interval = 1.0, nest_rate = 0.85,
+			bloom_rate = 0.5, # flores do mapa abrem em ~28 s (não 14): janela para arrancar as do caminho
+			hordes = { start = 45.0, interval = 18.0, size_min = 2, size_max = 4, edges = "ew", mother_chance = 0.0 },
+			pressure = { facil = 0.85 } },
+		map = [
+			"~~~~~~~..........................~~~~~~~",
+			"~~~~~~~..........................~~~~~~~",
+			"...fff........~~~~~::~~~~~........fff...",
+			"...fFf...N....~~........~~....N...fFf...",
+			"...fff........~~...N....~~........fff...",
+			"..............~~..fff...~~..............",
+			"......~~~~....~~..fFf...~~....~~~~......",
+			"......~~~~,.......fff........,~~~~......",
+			"...................:....................",
+			"..N.......fff.~~...:^...~~.fff.......N..",
+			"..........fFf.~~...:....~~.fFf..........",
+			"..........fff.~....:.....~.fff..........",
+			".....~~~~..........:...........~~~~.....",
+			".....~~~~........~~::~~........~~~~.....",
+			"..fff...............:..............fff..",
+			"..fFf...4..^^.......:...,,^^...5...fFf..",
+			"..fff.......^..,,.s.:.s...^........fff..",
+			"...............,....C...6...............",
+			"~~~~~.............s.:.s............~~~~~",
+			"~~~~~...............:..............~~~~~",
 		],
 	},
 	{
@@ -141,6 +196,47 @@ const LIST := [
 		],
 	},
 	{
+		id = "mb", name = "MB_NAME", theme = "canyon", ambience = "afternoon",
+		briefing = [
+			"MB_BRIEF_1",
+			"MB_BRIEF_2",
+			"MB_BRIEF_3",
+			"MB_BRIEF_4",
+		],
+		objective = { type = "escort", text = "MB_OBJ" },
+		settings = { max_flowers = 2, ambush = true, pickup_interval = 1.4, nest_rate = 0.8,
+			explosives_break_walls = true, # granadas e plasma derrubam as barricadas '=' (só nesta missão)
+			# escolta = defesa: hordas até o fim, pesadas (playtest 2026-12-08: no Soldado passava fácil); sem ninhos
+			# ficam um pouco mais leves (recompensa por desviar da estrada); matriarcas pelo norte e pelo sul
+			hordes = { start = 30.0, interval = 9.0, min_interval = 2.8, size_min = 3, size_max = 6, groups = 2,
+				edges = "ns", mother_chance = 0.06, growth = 0.28,
+				mothers = { start = 60.0, interval = 40.0, edges = "ns", escort = 3 },
+				after_nests = { interval = 10.0, size_min = 3, size_max = 5, growth = 0.2, mother_chance = 0.0 } },
+			pressure = { facil = 0.85, normal = 1.15, dificil = 1.4 } },
+		map = [
+			"########....#######...####...###########",
+			"######........####.....##......#########",
+			"####...........##...............###..###",
+			"###..........N......,,..........^.....##",
+			"##...N...................x.....^^......#",
+			"#........::::=::::................N.....",
+			".........:.......:...fff5...............",
+			"......,,.:..###1.:...fFf................",
+			"..Cs..,..:.####..:...fff...::::::::::E..",
+			".s.......:.###...:..###....:..3.........",
+			"..G:::::::.......:..####...=............",
+			".s..s............=..####...:..####ff....",
+			"......6..........:......,,.:..####fF....",
+			".......xx........:.........:...###......",
+			"....^^...........:::::::::::............",
+			"##..^^^........................,,......#",
+			"###...................N......x.......###",
+			"####..........##........###........#####",
+			"#####.......#####......#####......######",
+			"#######....#######....########...#######",
+		],
+	},
+	{
 		id = "m4", name = "M4_NAME", theme = "desert", ambience = "storm",
 		briefing = [
 			"M4_BRIEF_1",
@@ -178,6 +274,48 @@ const LIST := [
 			"..............+_C___G____+........6.....",
 			"..............=__________=..............",
 			"..............============..............",
+		],
+	},
+	{
+		id = "md", name = "MD_NAME", theme = "cave", ambience = "cave",
+		briefing = [
+			"MD_BRIEF_1",
+			"MD_BRIEF_2",
+			"MD_BRIEF_3",
+			"MD_BRIEF_4",
+		],
+		objective = { type = "retrieve", text = "MD_OBJ" },
+		# labirinto de corredores de 2 casas (o tanque passa) e vãos de 1 (só infantaria), fechados por teias 'w'
+		settings = { max_flowers = 2, ambush = true, pickup_interval = 1.8, nest_rate = 0.9, # poucos itens soltos
+			webs_regrow = 45.0, # teia derrubada volta em 45 s sem humano a 3 casas: pesa na volta com o cristal
+			# só pelas duas tocas (norte e sul) até o cristal; depois, também pela boca da caverna
+			hordes = { start = 25.0, interval = 9.0, size_min = 3, size_max = 6, edges = "ns", mother_chance = 0.04,
+				mothers = { start = 75.0, interval = 50.0, after = 25.0, edges = "ns", escort = 3 },
+				after_crystal = { start = 0.0, interval = 4.0, min_interval = 1.6, size_min = 3, size_max = 6,
+					groups = 3, edges = "nsw", growth = 0.3, mother_chance = 0.05 } },
+			# playtest de 2026-12-08: faltava horda no Soldado e no Veterano
+			pressure = { facil = 0.85, normal = 1.3, dificil = 1.55 } },
+		map = [
+			"#########################..#############",
+			"#^....#...........#...^...^............#",
+			"#...,.#.........,.#....................#",
+			"#..#..#..####..#..#..#..N..##########..#",
+			"#.....#...,.#ww#.....#...........,.....#",
+			"#.....#...6.#..#.....#.................#",
+			"#..#..#ww####..################w#####ww#",
+			".........#...^..fF#w..........#.......^#",
+			"..s..s...#..,...Nf#w..........#........#",
+			"......####..#.....#..##########^.......#",
+			"...C..#.......~~4.#.....#...5.#....H...#",
+			".....s#.......~~..#.....#.....#........#",
+			".E....#..####..#..####..#..####.....,..#",
+			"...R......w.#..#....,......#,.w..N.....#",
+			"....s.....w.#..#...........#..w.......^#",
+			"#..##########..#..####.....#..#######ww#",
+			"#.......,......#........N..#~~....fFf..#",
+			"#^.............#......^...^#.......f...#",
+			"#########################..#############",
+			"#########################..#############",
 		],
 	},
 	{
@@ -220,6 +358,52 @@ const LIST := [
 		],
 	},
 	{
+		id = "me", name = "ME_NAME", theme = "temple", ambience = "night",
+		briefing = [
+			"ME_BRIEF_1",
+			"ME_BRIEF_2",
+			"ME_BRIEF_3",
+			"ME_BRIEF_4",
+			"ME_BRIEF_5",
+		],
+		objective = { type = "retrieve", text = "ME_OBJ" }, # 'K': cristal no altar, sem coração
+		settings = { max_flowers = 2, ambush = false, pickup_interval = 1.8, # poucos itens soltos
+			sandbags = true, # libera os sacos de areia montáveis (daqui até o fim da campanha)
+			extraction_wait = 45.0, # a nave chega 45 s depois de o cristal entrar na zona de 'E'
+			# hordas a missão inteira (com ou sem ninhos), metade saindo do santuário em volta do cristal;
+			# matriarcas pelas laterais (norte e sul); depois do alarme, ondas pesadas com pausas curtas
+			hordes = { always = true, start = 20.0, interval = 8.0, min_interval = 2.5, size_min = 3, size_max = 5,
+				groups = 2, edges = "nsw", growth = 0.3, mother_chance = 0.0,
+				spots = [[37, 5], [37, 15], [38, 8], [38, 12]], spot_share = 0.5,
+				mothers = { start = 40.0, interval = 32.0, after = 16.0, edges = "ns", escort = 4 },
+				after_crystal = { start = 0.0, interval = 3.5, min_interval = 1.8, size_min = 3, size_max = 5,
+					groups = 2, growth = 0.25, spot_share = 0.3,
+					waves = { on = 25.0, off = 8.0 } } }, # ondas com pausa: a calma é a hora dos sacos de areia
+			pressure = { facil = 0.75, normal = 1.0, dificil = 1.25 } },
+		map = [
+			"^^^.....................................",
+			"^^^.......##..N...######################",
+			"......R...##......#___D___##############",
+			"..s.C.xx.........._____________w___#####",
+			".....s.........,,.#__#___#__######_____#",
+			"...s..s...........#_________######_D___#",
+			"...##...6..fxx....#D________######_____#",
+			"...##.....fFf.....#__#___#__#D##D#_____#",
+			"...........f......#_________w________D_#",
+			".....,,...........__5_______w________^_#",
+			"......:,::::::::::__________w_______K^_#",
+			"......:...........__________w________^_#",
+			"...:::...x...##...#_________w________D_#",
+			"...:.........##.4.#__#___#__#D##D#_____#",
+			"...:...1..........#D________######_____#",
+			"...:.x.....,,.....#_________######_D___#",
+			"...E..........xx..#__#___#__######_____#",
+			"........##........#_____D______w___#####",
+			"........##..N..^^^######################",
+			"........................................",
+		],
+	},
+	{
 		id = "m6", name = "M6_NAME", theme = "hive", ambience = "hive",
 		briefing = [
 			"M6_BRIEF_1",
@@ -229,6 +413,7 @@ const LIST := [
 		],
 		objective = { type = "retrieve", text = "M6_OBJ" },
 		settings = { max_flowers = 4, ambush = true, pickup_interval = 0.8, nest_rate = 1.2,
+			sandbags = true, # liberados no Templo das Sentinelas
 			ease = { dificil = 0.85 } }, # Veterano 15% mais leve (playtest 2026-12-07)
 		map = [
 			"########################################",
@@ -305,7 +490,7 @@ static func validate(m: Dictionary) -> Array:
 	var amb: String = m.get("ambience", "day")
 	if not Ambience.PRESETS.has(amb):
 		errors.append("%s: ambience desconhecido '%s'" % [m.id, amb])
-	var allowed := ".,:_fx#^~=+CsbMNHFSGET123456"
+	var allowed := ".,:_fx#^~=+CsbMNHFSGET123456wDRK"
 	var map: Array = m.map
 	if map.size() != Bal.ROWS:
 		errors.append("%s: %d linhas (esperado %d)" % [m.id, map.size(), Bal.ROWS])
@@ -329,8 +514,15 @@ static func validate(m: Dictionary) -> Array:
 		errors.append("%s: objetivo '%s' precisa de 1 'G'" % [m.id, t])
 	if t == "hold" and int(m.objective.get("kills", 0)) <= 0:
 		errors.append("%s: objetivo 'hold' precisa de 'kills' > 0" % m.id)
-	if t == "retrieve" and (joined.count("H") != 1 or joined.count("E") != 1):
-		errors.append("%s: objetivo 'retrieve' precisa de 1 'H' e 1 'E'" % m.id)
+	if t == "escort":
+		if joined.count("G") != 1 or joined.count("E") != 1:
+			errors.append("%s: objetivo 'escort' precisa de 1 'G' e 1 'E'" % m.id)
+		elif road_path(map).is_empty():
+			errors.append("%s: estrada ':' não liga 'G' a 'E'" % m.id)
+	if t == "retrieve" and (joined.count("H") + joined.count("K") != 1 or joined.count("E") != 1):
+		errors.append("%s: objetivo 'retrieve' precisa de 1 'E' e exatamente 1 'H' ou 1 'K'" % m.id)
+	if joined.count("R") > 1:
+		errors.append("%s: no máximo 1 'R' (o tanque inicial)" % m.id)
 	var s: Dictionary = m.get("settings", {})
 	if s.has("hordes"):
 		var hz: Dictionary = s.hordes
@@ -338,3 +530,42 @@ static func validate(m: Dictionary) -> Array:
 			if not hz.has(k):
 				errors.append("%s: settings.hordes sem '%s'" % [m.id, k])
 	return errors
+
+
+## Estrada do comboio: casas (Vector2i) de 'G' até 'E' andando só por ':' e '=' (barricadas na estrada).
+## Vazio se não houver ligação. Busca em largura (4 vizinhos): sempre o mesmo caminho para o mesmo mapa.
+static func road_path(map: Array) -> Array:
+	var start := Vector2i(-1, -1)
+	var goal := Vector2i(-1, -1)
+	for y in map.size():
+		var row: String = map[y]
+		for x in row.length():
+			if row[x] == "G":
+				start = Vector2i(x, y)
+			elif row[x] == "E":
+				goal = Vector2i(x, y)
+	if start.x < 0 or goal.x < 0:
+		return []
+	var prev := { start: start }
+	var queue: Array = [start]
+	var dirs: Array = [Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0)]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_front()
+		if c == goal:
+			break
+		for d in dirs:
+			var n: Vector2i = c + d
+			if n.y < 0 or n.y >= map.size() or n.x < 0 or n.x >= String(map[n.y]).length() or prev.has(n):
+				continue
+			var ch: String = String(map[n.y])[n.x]
+			if ch == ":" or ch == "=" or ch == "E":
+				prev[n] = c
+				queue.append(n)
+	if not prev.has(goal):
+		return []
+	var path: Array = [goal]
+	var cur: Vector2i = goal
+	while cur != start:
+		cur = prev[cur]
+		path.push_front(cur)
+	return path

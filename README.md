@@ -48,13 +48,15 @@ Defender, Seguir) a quem está perto e cuida do resto com o seu fuzil, granadas 
 
 ### Destaques
 
-- **6 missões** com objetivos diferentes: limpar ninhos, religar relés, defender o gerador, segurar a trincheira,
-  resistir na fortaleza e roubar o cristal do Coração da Colmeia.
+- **10 missões** com objetivos diferentes: limpar ninhos, religar relés, defender o gerador, escoltar um comboio,
+  segurar a trincheira, resistir na fortaleza, invadir grutas e templos atrás de cristais e roubar o cristal do
+  Coração da Colmeia.
 - **Pelotão com IA**: os soldados seguem ordens, ocupam metralhadoras e recuam para defender; a ordem vale só para
   quem está perto do comandante, então quem guarda uma metralhadora longe continua no posto.
 - **Inimigos que mudam a partida**: aracnídeos que mordem ou cospem ácido, ninhos que aceleram com o tempo, flores
   que viram **matriarcas** se um inseto tocar nelas, emboscadas que brotam do chão e hordas pelas bordas.
-- **Apoio**: reforço por terra (buggies), ataque aéreo, robô blindado, lança-chamas, canhão de plasma e granadas.
+- **Apoio**: reforço por terra (buggies), ataque aéreo, tanque que obedece às ordens, lança-chamas, canhão de
+  plasma e granadas. Nas fases finais, sacos de areia para montar o próprio perímetro.
 - **3 dificuldades** (Recruta, Soldado, Veterano).
 - **Co-op local para 4** (dois teclados + controles) e **multiplayer em rede** (LAN ou rede virtual), com o host
   como autoridade e verificação de versão.
@@ -70,11 +72,15 @@ Defender, Seguir) a quem está perto e cuida do resto com o seu fuzil, granadas 
 | # | Missão | Objetivo |
 |---|---|---|
 | 1 | Queda Quente | Destrua os ninhos e elimine todos os aracnídeos |
-| 2 | Sinal Perdido | Religue os 3 relés de comunicação |
-| 3 | Posto Avançado Eco | Proteja o gerador até a evacuação |
-| 4 | Linha de Trincheiras | Abata o exército inimigo e proteja o gerador |
-| 5 | Fortaleza Bastião | Defenda a torre do gerador até a frota chegar |
-| 6 | Coração da Colmeia | Destrua o Coração da Colmeia e recupere o cristal |
+| 2 | Brejo das Rainhas | Destrua os 5 ninhos do brejo antes que as flores virem matriarcas |
+| 3 | Sinal Perdido | Religue os 3 relés de comunicação |
+| 4 | Posto Avançado Eco | Proteja o gerador até a evacuação |
+| 5 | Travessia Rubra | Escolte o gerador pelo cânion até a Linha de Trincheiras |
+| 6 | Linha de Trincheiras | Abata o exército inimigo e proteja o gerador |
+| 7 | Grutas de Vidro | Atravesse o labirinto de teias com o tanque, mate o coração da gruta e traga o cristal |
+| 8 | Fortaleza Bastião | Defenda a torre do gerador até a frota chegar |
+| 9 | Templo das Sentinelas | Pegue o cristal do altar sem acordar as sentinelas antes da hora e espere a nave |
+| 10 | Coração da Colmeia | Destrua o Coração da Colmeia e recupere o cristal |
 
 ### Manual de campo
 
@@ -172,7 +178,7 @@ godot --headless --path . -- --test
 
 Valida as missões, roda cada missão com bots, testa cada pickup, flor → matriarca, cristal e extração, ordens,
 aranhas presas, controles, traduções, a réplica de rede e um estresse de desempenho. Sai com código 1 se algo
-falhar.
+falhar. `-- --test --only=webs,sandbags` roda só os testes `_test_webs` e `_test_sandbags`.
 
 ### Atalhos de depuração (argumentos depois de `--`)
 
@@ -180,7 +186,7 @@ falhar.
 godot --path . -- --mission=4 --autostart --players=2 --difficulty=dificil
 ```
 
-- `--mission=N` vai direto ao briefing da missão N; com `--autostart` pula o briefing.
+- `--mission=N` vai direto ao briefing da missão N (posição na campanha de 10); com `--autostart` pula o briefing.
 - `--unlockall` libera todas as missões na seleção.
 - `--lang=ja` escolhe o idioma; `--manual=N` abre o manual de campo na página N; `--audio-menu` abre o menu
   ÁUDIO.

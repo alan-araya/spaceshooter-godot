@@ -16,6 +16,7 @@ const LAMP := Color(1.0, 0.80, 0.52)
 const ACID := Color(0.50, 1.0, 0.28)
 const CYAN := Color(0.35, 0.90, 1.0)
 const NEST := Color(1.0, 0.36, 0.86)
+const CRYSTAL := Color(0.62, 0.91, 1.0)
 
 var world: World
 var amb: Dictionary
@@ -107,7 +108,10 @@ func build_fixed() -> void:
 		_fixed(n, n.position + Vector2(0, 8), NEST, 230.0 if big else 130.0, 0.85, 46.0, "nest", 0.0, n.position)
 	if world.extraction != Vector2.INF:
 		_fixed(null, world.extraction, CYAN, 110.0, 0.7, 40.0, "zone", 0.0, world.extraction)
+	if world.altar != null:
+		_fixed(world.altar, world.altar.position + Vector2(0, -6), CRYSTAL, 150.0, 0.9, 44.0, "altar", 14.0, world.altar.position + Vector2(0, -34))
 	_acid_lights()
+	_crystal_lights()
 	_wall_lamps()
 
 
@@ -129,6 +133,29 @@ func _acid_lights() -> void:
 			continue
 		placed.append(c)
 		_fixed(null, c, ACID, 104.0, 0.42, 26.0, "acid", 0.0, c)
+
+
+## Brilho frio dos aglomerados de cristal ('^' na caverna e no templo); vizinhos dividem a mesma luz.
+func _crystal_lights() -> void:
+	var th: String = world.mission.theme
+	if th != "cave" and th != "temple":
+		return
+	var g := world.grid
+	var placed: Array = []
+	for cy in g.rows:
+		for cx in g.cols:
+			if g.kind[g.idx(cx, cy)] != Grid.ROCK or g.deco_at(cx, cy) != 94:
+				continue
+			var c := g.center(cx, cy) + Vector2(0, 10)
+			var near := false
+			for q in placed:
+				if q.distance_squared_to(c) < 96.0 * 96.0:
+					near = true
+					break
+			if near:
+				continue
+			placed.append(c)
+			_fixed(null, c, CRYSTAL, 96.0, 0.5, 30.0, "crystal", 0.0, c + Vector2(0, -14))
 
 
 ## Postes nos cantos dos muros e luzes âmbar nos portões.
@@ -235,6 +262,9 @@ func _update_fixed() -> void:
 		var ph: float = f.ph
 		match f.kind:
 			"generator":
+				if on: # o comboio anda: a luz vai junto
+					f.l.position = o.position + Vector2(0, 8)
+					f.hpos = o.position + Vector2(0, -25)
 				e *= gl * (0.82 + 0.18 * sin(t * 4.0))
 				if on and o.hp < o.max_hp * 0.35:
 					e *= 0.55 + 0.45 * absf(sin(t * 17.0)) # falhando
@@ -253,6 +283,11 @@ func _update_fixed() -> void:
 				e *= gl * (0.8 + 0.2 * sin(t * 1.3 + ph))
 			"zone":
 				e *= gl * (0.8 + 0.2 * sin(t * 3.0))
+			"altar": # cristal no altar: brilha até ser pego
+				on = on and o.altar_full()
+				e *= gl * (0.85 + 0.15 * sin(t * 2.6))
+			"crystal":
+				e *= gl * (0.75 + 0.25 * sin(t * 1.1 + ph))
 			"lamp", "gate":
 				e *= lamps * (0.97 + 0.03 * sin(t * 23.0 + ph))
 		on = on and e > 0.02

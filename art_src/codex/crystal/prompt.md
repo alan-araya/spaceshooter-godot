@@ -1,0 +1,4 @@
+Create ONE image, 1536x1024, saved as crystal_sheet.png. Background: flat solid pure magenta #FF00FF everywhere around the sprites (no gradient, no floor).
+Late-1990s PC real-time-tactics pixel art: crisp hand-placed pixels, no anti-aliasing, 1-pixel dark outline around each sprite, limited warm saturated palette, light from the top-left. Original designs only. No text, no letters, no logos, no UI, no watermark, no drop shadow on the background.
+Three game props in a row, same scale, each about 440 px tall, evenly spaced, seen in 3/4 top-down view (camera high above).
+Subject: original alien crystal clusters growing out of dark cave rock: groups of 3 to 6 sharp faceted crystals, cyan to pale blue (#9FE8FF, #4FC3F7, #2E7FA8) with a few violet tips (#8E4FB0), small dark rock base, slight inner glow. Three different shapes: a tall narrow cluster, a wide low cluster, a medium cluster leaning to one side.

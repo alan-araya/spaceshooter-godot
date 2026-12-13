@@ -81,6 +81,26 @@ const PRESETS := {
 		atmo = { fog = 0.16, fog_color = Color(0.42, 0.30, 0.56), wind = Vector2(3, 1), motes = 46,
 			mote_color = Color(1.0, 0.45, 0.9, 0.7), mote_glow = true },
 	},
+	# caverna: sem sol; lanternas, ácido, ninhos e cristais fazem a leitura
+	cave = {
+		ambient = Color(0.30, 0.32, 0.45), sun = Color(0.55, 0.75, 1.0), sun_energy = 0.18, sun_height = 1.0,
+		sun_dir = Vector2(0.20, 0.98), shadow_len = 0.35, shadow_alpha = 0.26, lamps = 1.0, glow = 1.5,
+		ground_sat = 0.80, unit_boost = 1.35,
+		grade = { bloom = 1.1, saturation = 0.95, contrast = 1.08, shadow_tint = Color(0.88, 0.94, 1.16),
+			light_tint = Color(1.02, 1.0, 0.98), vignette = 0.55 },
+		atmo = { fog = 0.12, fog_color = Color(0.30, 0.38, 0.55), wind = Vector2(2, 1), motes = 36,
+			mote_color = Color(0.6, 0.9, 1.0, 0.7), mote_glow = true },
+	},
+	# noite: lua fria e alta, postes e lanternas acesos, vaga-lumes verdes
+	night = {
+		ambient = Color(0.28, 0.30, 0.44), sun = Color(0.62, 0.72, 1.0), sun_energy = 0.28, sun_height = 0.62,
+		sun_dir = Vector2(-0.40, 0.92), shadow_len = 0.8, shadow_alpha = 0.30, lamps = 1.0, glow = 1.4,
+		ground_sat = 0.62, unit_boost = 1.35,
+		grade = { bloom = 1.0, saturation = 0.86, contrast = 1.08, shadow_tint = Color(0.88, 0.92, 1.18),
+			light_tint = Color(1.02, 1.0, 0.96), vignette = 0.55 },
+		atmo = { fog = 0.10, fog_color = Color(0.30, 0.34, 0.50), wind = Vector2(4, 1), motes = 30,
+			mote_color = Color(0.85, 1.0, 0.45, 0.8), mote_glow = true },
+	},
 }
 
 

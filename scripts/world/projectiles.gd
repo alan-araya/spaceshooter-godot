@@ -58,12 +58,17 @@ func fire(weapon_key: String, from: Vector2, angle: float, target: Unit = null, 
 	list.append(pr)
 
 
-func spit(from: Vector2, angle: float) -> void:
+## Cuspe de inseto. Sem os parâmetros, os números do aracnídeo comum (Bal.BUG); a sentinela passa os dela.
+## `through`: atravessa rocha, muros e portões (o da sentinela).
+func spit(from: Vector2, angle: float, speed: float = -1.0, reach: float = -1.0, dmg: float = -1.0, through: bool = false) -> void:
 	var B: Dictionary = Bal.BUG
-	var life: float = (B.spit_max + 60.0) / B.spit_speed
+	var spd: float = B.spit_speed if speed <= 0.0 else speed
+	var rch: float = B.spit_max + 60.0 if reach <= 0.0 else reach
+	var life: float = rch / spd
 	list.append({
-		kind = "spit", p = from, v = Vector2(cos(angle), sin(angle)) * B.spit_speed,
-		life = life, max = life, dmg = B.spit_damage, pierce = 0, splash = 0.0, hit = null, target = null, bug = true,
+		kind = "spit", p = from, v = Vector2(cos(angle), sin(angle)) * spd,
+		life = life, max = life, dmg = B.spit_damage if dmg <= 0.0 else dmg, pierce = 0, splash = 0.0, hit = null,
+		target = null, bug = true, through = through,
 	})
 
 
@@ -103,15 +108,26 @@ func tick(dt: float) -> void:
 		if p.x < -16.0 or p.y < -16.0 or p.x > w + 16.0 or p.y > h + 16.0:
 			_release(pr)
 			continue
-		if g.kind_at(p) == Grid.ROCK:
+		var kp := g.kind_at(p)
+		var through: bool = pr.get("through", false)
+		if kp == Grid.ROCK and not through:
 			if pr.kind != "flame":
 				world.fx.spark(prev, 3)
 			_release(pr)
 			continue
+		if kp == Grid.WEB and not pr.bug:
+			# a bala para na teia e a fere; as chamas a queimam; o plasma estoura nela
+			world.shot_web(p, pr.dmg, pr.kind == "flame")
+			if pr.kind == "plasma" and pr.splash > 0.0:
+				world.splash(p, pr.splash, pr.dmg * 0.4)
+			elif pr.kind != "flame":
+				world.fx.spark(prev, 2)
+			_release(pr)
+			continue
 		if pr.bug:
 			var kw := g.kind_at(p)
-			if kw == Grid.WALL or kw == Grid.GATE:
-				world.fx.goo(prev, 3) # muros e portões protegem do cuspe
+			if (kw == Grid.WALL or kw == Grid.GATE) and not through:
+				world.fx.goo(prev, 3) # muros e portões protegem do cuspe (menos do da sentinela)
 				continue
 			if _hit_humans(pr):
 				continue
