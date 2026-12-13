@@ -81,6 +81,11 @@ func lob_acid(a: Vector2, b: Vector2, flight: float) -> void:
 	grenades.append({ a = a, b = b, t = 0.0, T = flight, bomb = false, acid = true })
 
 
+## Pedra do teto do templo: cai reto em `b` depois de `flight` s (o aviso no chão fecha até o impacto).
+func drop_rock(b: Vector2, flight: float) -> void:
+	grenades.append({ a = b, b = b, t = 0.0, T = flight, bomb = false, acid = false, rock = true })
+
+
 func _release(pr: Dictionary) -> void:
 	var tg = pr.target
 	if tg != null and is_instance_valid(tg):
@@ -142,7 +147,9 @@ func tick(dt: float) -> void:
 	for gr in grenades:
 		gr.t += dt
 		if gr.t >= gr.T:
-			if gr.acid:
+			if gr.get("rock", false):
+				world.rock_impact(gr.b)
+			elif gr.acid:
 				world.acid_impact(gr.b)
 			elif gr.bomb:
 				world.explode(gr.b, Bal.PICKUPS.bomb_radius, Bal.PICKUPS.bomb_damage, 1.1)
@@ -191,7 +198,7 @@ func _hit_enemies(pr: Dictionary) -> bool:
 			continue
 		if pr.target == b:
 			_release(pr)
-		world.damage_enemy(b, pr.dmg)
+		world.damage_enemy(b, pr.dmg * _cover_k(b, kind))
 		if kind != "flame":
 			# respingo de gosma no sentido do tiro; maior na matriarca, menor no filhote
 			var dir: Vector2 = pr.v
@@ -214,7 +221,7 @@ func _hit_enemies(pr: Dictionary) -> bool:
 			continue
 		var rn: float = n.r + hit_r
 		if n.position.distance_squared_to(p) < rn * rn:
-			world.damage_enemy(n, pr.dmg)
+			world.damage_enemy(n, pr.dmg * _cover_k(n, kind))
 			var dir_n: Vector2 = pr.v
 			world.fx.hit(p, dir_n.angle(), 1.3)
 			if pr.hit != null:
@@ -228,6 +235,14 @@ func _hit_enemies(pr: Dictionary) -> bool:
 	if kind == "flame" and world.rng.randf() < 0.1:
 		world.fx.smoke(p)
 	return false
+
+
+## Cobertura (Unit.armor: arqueira, poleiro, casamata): bala e chamas fazem só parte do dano; o resto (canhão,
+## plasma) passa inteiro, como granadas, bombas e pedras (que nem são projéteis).
+static func _cover_k(u, kind: String) -> float:
+	if u.armor > 0.0 and (kind == "bullet" or kind == "flame"):
+		return 1.0 - u.armor
+	return 1.0
 
 
 func _draw() -> void:
@@ -250,6 +265,15 @@ func _draw() -> void:
 		var k2: float = gr.t / gr.T
 		var a: Vector2 = gr.a
 		var b: Vector2 = gr.b
+		if gr.get("rock", false):
+			# aviso: sombra que cresce e anel que fecha; a pedra cai reta de cima
+			var rad: float = Bal.COLLAPSE.radius
+			draw_circle(b, rad * (0.3 + k2 * 0.7), Color(0, 0, 0, 0.18 + k2 * 0.3))
+			draw_arc(b, rad * (1.0 + (1.0 - k2) * 0.7), 0.0, TAU, 28, Color(1.0, 0.75, 0.45, 0.35 + k2 * 0.5), 2.0)
+			var rp := b - Vector2(0, (1.0 - k2) * 260.0)
+			draw_circle(rp, 7.0, Color("5b5247"))
+			draw_circle(rp + Vector2(-2, -2), 3.0, Color("8f8474"))
+			continue
 		var base := a.lerp(b, k2)
 		var hgt := sin(k2 * PI) * (18.0 if gr.bomb else (110.0 if gr.acid else 46.0))
 		draw_circle(base, 3.5, Color(0, 0, 0, 0.35))

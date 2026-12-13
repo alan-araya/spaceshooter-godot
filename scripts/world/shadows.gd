@@ -94,6 +94,10 @@ func _kind(cx: int, cy: int) -> int:
 	if g.kind[i] == Grid.ROCK:
 		return 1
 	if world.walls.has(i):
+		# ouriço de praia (muro solto no tema beach) não tem volume de muro: a sombra dele é desenhada no Prop
+		if world.mission.get("theme", "") == "beach" and not world.walls[i].sandbag and not (world.walls.has(i - 1) \
+				or world.walls.has(i + 1) or world.walls.has(i - g.cols) or world.walls.has(i + g.cols)):
+			return 0
 		return 2
 	return 0
 

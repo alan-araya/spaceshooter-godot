@@ -2,10 +2,15 @@ class_name Nest
 extends Unit
 ## Ninho (gera aracnídeos sem parar, taxa crescente) ou Coração da colmeia (missão final).
 ## Os aracnídeos recém-nascidos juntam um BANDO em volta do ninho e partem juntos.
+## Desembarque: "perch" (poleiro: não solta insetos; mantém Bal.PERCH.archers arqueiras e repõe a morta) e
+## "bunker" (casamata da colmeia, alvo do objetivo `demolish`; não solta nada). Os dois têm blindagem (armor).
 
 var spawn_cd := 1.0
 var pulse := 0.0
 var pack: Array = []
+var archers: Array = [] # poleiro: as arqueiras dele
+var regrow_t := 0.0
+var _armed := false
 
 
 func setup(w: World, type: String, x: Vector2) -> void:
@@ -14,10 +19,15 @@ func setup(w: World, type: String, x: Vector2) -> void:
 	position = x
 	add_to_group("nests")
 	var base: Dictionary = Bal.HEART if type == "heart" else Bal.NEST
+	if type == "perch":
+		base = Bal.PERCH
+	elif type == "bunker":
+		base = Bal.BUNKER
 	r = base.radius
 	max_hp = ceilf(base.hp * w.diff.bug_hp)
 	hp = max_hp
-	spawn_cd = w.rng.randf_range(0.5, base.spawn_interval)
+	armor = float(base.get("armor", 0.0))
+	spawn_cd = w.rng.randf_range(0.5, float(base.get("spawn_interval", 6.0)))
 	pulse = w.rng.randf() * 6.0
 	Art.apply(visual, type)
 
@@ -26,6 +36,11 @@ func tick(dt: float) -> void:
 	if flash > 0.0:
 		flash -= dt
 	pulse += dt
+	if kind == "perch":
+		_tick_perch(dt)
+		return
+	if kind == "bunker":
+		return
 	spawn_cd -= dt
 	if spawn_cd > 0.0:
 		return
@@ -52,6 +67,46 @@ func tick(dt: float) -> void:
 		release_pack()
 
 
+## Poleiro: põe as arqueiras no primeiro quadro e, enquanto estiver de pé, repõe uma morta a cada `regrow` s.
+func _tick_perch(dt: float) -> void:
+	var P: Dictionary = Bal.PERCH
+	var alive: Array = []
+	for a in archers:
+		if Unit.ok(a):
+			alive.append(a)
+	archers = alive
+	var want := int(P.archers)
+	if not _armed:
+		_armed = true
+		for k in want:
+			_add_archer(k, want, 0.0)
+		return
+	if archers.size() >= want:
+		regrow_t = float(P.regrow)
+		return
+	regrow_t -= dt
+	if regrow_t <= 0.0:
+		regrow_t = float(P.regrow)
+		_add_archer(archers.size(), want, 0.6)
+		world.fx.goo(position, 8)
+
+
+func _add_archer(k: int, n: int, emerge_time: float) -> void:
+	# lado a lado na boca do poleiro, de frente para a praia (o poleiro olha para onde não há rocha)
+	var front := Vector2.ZERO
+	for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		if world.grid.kind_at(position + d * float(Bal.TILE)) != Grid.ROCK:
+			front = d
+			break
+	# de guarda na frente do poleiro (em cima dele, as duas viravam um borrão com a estrutura)
+	var side := front.orthogonal() * ((float(k) - (n - 1) * 0.5) * 26.0)
+	var b: Bug = world.spawn_bug("archer", position + front * 26.0 + side, emerge_time)
+	if b != null:
+		b.perch = self
+		b.face = front.angle()
+		archers.append(b)
+
+
 func release_pack() -> void:
 	for b in pack:
 		if Unit.ok(b):
@@ -60,6 +115,10 @@ func release_pack() -> void:
 
 
 func sync_visual() -> void:
+	if kind == "perch" or kind == "bunker":
+		visual.frame = 1 if hp < max_hp * 0.5 else 0
+		apply_flash()
+		return
 	visual.frame = 1 if fmod(pulse, 1.2) < 0.25 else 0
 	var s := 1.0 + sin(pulse * 3.0) * 0.03
 	visual.scale = Vector2(s, s)

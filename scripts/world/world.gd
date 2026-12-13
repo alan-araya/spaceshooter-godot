@@ -11,7 +11,7 @@ signal shock_requested(pos: Vector2, power: float)
 
 const TILE_KIND := {
 	".": Grid.GROUND, ",": Grid.GROUND, ":": Grid.GROUND, "_": Grid.GROUND, "f": Grid.GROUND, "x": Grid.GROUND,
-	"#": Grid.ROCK, "^": Grid.ROCK, "~": Grid.ACID, "=": Grid.WALL, "+": Grid.GATE, "w": Grid.WEB,
+	"#": Grid.ROCK, "^": Grid.ROCK, "~": Grid.ACID, "=": Grid.WALL, "+": Grid.GATE, "w": Grid.WEB, "o": Grid.WATER,
 }
 const PICKUP_INFO := {
 	reinforce = { label = "PICK_REINFORCE", color = Color("ffd166") },
@@ -47,6 +47,19 @@ var switches: Array = []
 var ambushes: Array = [] # Dictionary: p, t, n, done (emboscadas e hordas)
 var turrets: Array = [] # Prop "turret" (metralhadoras de ponto)
 var hazards: Array = [] # Dictionary: p, r, t, tick (poças de ácido da matriarca)
+var sentinel_cells: Array = [] # Vector2: nichos das sentinelas ('D'); no templo elas brotam de novo ali
+var collapse_t := 0.0 # templo: próxima pedra do teto (depois do alarme)
+var regrow_t := 0.0 # templo: próxima sentinela que brota
+var regrow_toast := false
+var sandbag_hint := false # aviso de começo de missão: que botão monta os sacos de areia
+# desembarque (settings.landings / beach_pressure; Bal.LANDING)
+var reserve := -1 # soldados ainda no navio (-1 = missão sem lanchas)
+var landing_t := 0.0
+var landing_tank_t := 0.0
+var landing_started := false
+var landing_pid := 0 # dono da próxima lancha (rodízio entre os comandantes)
+var perches_total := 0
+var beachhead: Prop = null # bandeira 'B' fincada: lanchas, renascimento e tanque chegam ali
 var mothers: Array = [] # matriarcas vivas (reconstruída a cada quadro)
 var horde_timer := 0.0
 var horde_count := 0
@@ -160,6 +173,10 @@ func setup(mission_index: int, difficulty: String, players: int, seed_v: int = 1
 	settings = { max_flowers = Bal.FLOWER.max_on_map, ambush = true, pickup_interval = 1.0 }
 	settings.merge(mission.get("settings", {}), true)
 	troops += int(settings.get("troops_bonus", 0)) # missões longas começam com reserva maior
+	if settings.has("bug_difficulty"): # missão difícil por padrão: insetos sempre nesta dificuldade; a escolhida
+		diff = Bal.DIFFICULTY[settings.bug_difficulty].duplicate() # só muda as tropas e o apoio (lanchas)
+	if settings.has("landings"):
+		reserve = int(_landing_val("reserve"))
 	var extra := maxi(0, players - 1)
 	crowd = 1.0 + float(Bal.PLAYER_SCALE.spawn) * extra
 	mother_cap = roundi(Bal.MOTHER.max_alive * (1.0 + float(Bal.PLAYER_SCALE.mothers) * extra))
@@ -203,6 +220,8 @@ func setup(mission_index: int, difficulty: String, players: int, seed_v: int = 1
 	for n in nests:
 		if n.kind == "nest":
 			total_nests += 1
+		elif n.kind == "perch":
+			perches_total += 1
 	_recompute_all_flows()
 
 
@@ -360,6 +379,7 @@ func _load_map(players: int) -> void:
 					spawn_bug("bug", p, 0.0)
 				"D":
 					spawn_bug("sentinel", p, 0.0)
+					sentinel_cells.append(p)
 				"K":
 					altar = Prop.new()
 					altar.setup_altar(self, p)
@@ -373,6 +393,18 @@ func _load_map(players: int) -> void:
 				"H":
 					spawn_nest("heart", p)
 					nest_cells.append(Vector2i(x, y))
+				"P":
+					spawn_nest("perch", p) # as arqueiras entram no primeiro quadro (Nest._tick_perch)
+				"Q":
+					spawn_nest("bunker", p)
+					nest_cells.append(Vector2i(x, y))
+				"A":
+					spawn_bug("archer", p, 0.0)
+				"B":
+					var fl := Prop.new()
+					fl.setup_flag(self, p)
+					switches.append(fl)
+					entities.add_child(fl)
 				"F":
 					_add_flower(p, Bal.FLOWER.initial_bloom * rng.randf_range(0.8, 1.2) / _bloom_rate())
 				"S":
@@ -469,12 +501,21 @@ func spawn_soldier(p: Vector2, pid: int, drop: float) -> Soldier:
 	return s
 
 
-func drop_soldier(p: Vector2, pid: int, drop: float) -> Soldier:
+func drop_soldier(p: Vector2, pid: int, drop: float, default_order: String = "") -> Soldier:
 	var c := grid.nearest_walkable(grid.cell_of(p), Grid.MODE_HUMAN)
 	var q := grid.center(c.x, c.y) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
 	# a tropa entra na contagem mesmo se o campo estiver cheio (reserva)
 	troops += 1
-	return spawn_soldier(q, pid, drop)
+	var s := spawn_soldier(q, pid, drop)
+	# reforço que pousa perto do comandante chega com a ordem dele (em Seguir, já vem atrás; antes ficava parado
+	# em Normal no ponto do pouso e parecia que "não seguia")
+	if s != null and pid < commanders.size():
+		var cmd: Commander = commanders[pid]
+		if not cmd.dead and cmd.position.distance_to(q) <= float(Bal.SOLDIER.order_radius) * 1.5:
+			s.order = cmd.order
+		elif default_order != "": # lancha longe do comandante: o desembarque avança
+			s.order = default_order
+	return s
 
 
 func spawn_robot(p: Vector2, pid: int = 0, order: String = "seguir") -> Robot:
@@ -726,6 +767,37 @@ func kill_enemy(e) -> void:
 		else:
 			decal_layer.add_decal("goo", p, 4.0)
 		sfx("squish", p.x)
+	elif e.kind == "archer":
+		stats.kills += 1
+		merit += Bal.MERIT.archer
+		fx.goo(p, 10)
+		decal_layer.add_corpse("bug", 7, p, e.face)
+		sfx("squish", p.x)
+	elif e.kind == "perch":
+		stats.nests += 1
+		merit += Bal.MERIT.perch
+		for a in e.archers:
+			if Unit.ok(a):
+				kill_enemy(a)
+		fx.explosion(p, 1.3)
+		fx.dust(p, 20)
+		decal_layer.add_decal("rubble", p, 22.0)
+		sfx("bigboom", p.x)
+		shake(6.0)
+		var left := 0
+		for n in nests:
+			if n.kind == "perch" and not n.dead:
+				left += 1
+		toast("TOAST_PERCH_DOWN", Color("ffb347"), {left = left, total = perches_total})
+	elif e.kind == "bunker":
+		stats.nests += 1
+		merit += Bal.MERIT.bunker
+		fx.explosion(p, 3.0)
+		fx.goo(p, 40)
+		decal_layer.add_decal("crater", p, 48.0)
+		sfx("bigboom", p.x)
+		shake(14.0)
+		toast("TOAST_BUNKER_DOWN", Color("ff7ae0"))
 	elif e.kind == "sentinel":
 		stats.kills += 1
 		merit += Bal.MERIT.sentinel
@@ -847,6 +919,204 @@ func nearest_nest(p: Vector2):
 
 
 ## Impacto do morteiro de ácido: dano em área + poça que fere quem ficar em cima.
+## Templo depois do alarme: pedras caem do teto em cima de quem ficou lá dentro (settings.collapse.from_col: só
+## a parte do mapa a partir desta coluna) e sentinelas mortas brotam de novo nos nichos longe dos humanos
+## (settings.sentinel_regrow). Quem demora lá dentro paga; a saída tem de ser rápida.
+func _update_temple(dt: float) -> void:
+	if crystal_taken_at < 0.0 or outcome != "":
+		return
+	var pk := maxf(0.1, pressure)
+	if settings.has("collapse"):
+		collapse_t -= dt
+		if collapse_t <= 0.0:
+			var C: Dictionary = Bal.COLLAPSE
+			collapse_t = float(C.interval) * rng.randf_range(0.7, 1.3) / pk
+			var x0: float = float(settings.collapse.get("from_col", 0)) * Bal.TILE
+			var inside: Array = []
+			for arr in [commanders, soldiers, robots]:
+				for h in arr:
+					if not h.dead and h.drop_t <= 0.0 and h.position.x >= x0:
+						inside.append(h)
+			if not inside.is_empty():
+				var h = inside[rng.randi() % inside.size()]
+				var sc: float = C.scatter
+				var p: Vector2 = h.position + Vector2(rng.randf_range(-sc, sc), rng.randf_range(-sc, sc))
+				p.x = clampf(p.x, 8.0, Bal.WORLD_W - 8.0)
+				p.y = clampf(p.y, 8.0, Bal.WORLD_H - 8.0)
+				projectiles.drop_rock(p, float(C.flight))
+	if settings.get("sentinel_regrow", false):
+		regrow_t -= dt
+		if regrow_t <= 0.0:
+			regrow_t = float(Bal.SENTINEL_REGROW.interval) * rng.randf_range(0.8, 1.2) / pk
+			_regrow_sentinel()
+
+
+func _regrow_sentinel() -> void:
+	var alive: Array = []
+	for b in bugs:
+		if b.kind == "sentinel" and not b.dead:
+			alive.append(b)
+	if alive.size() >= sentinel_cells.size():
+		return
+	var md: float = Bal.SENTINEL_REGROW.min_dist
+	var cands: Array = []
+	for p in sentinel_cells:
+		var taken := false
+		for b in alive:
+			if b.position.distance_to(p) < 24.0:
+				taken = true
+				break
+		if taken:
+			continue
+		human_hash.query(p, md, tmp_a)
+		var near := false
+		for h in tmp_a:
+			if not h.dead and h.position.distance_to(p) < md:
+				near = true
+				break
+		if not near:
+			cands.append(p)
+	if cands.is_empty():
+		return
+	var q: Vector2 = cands[rng.randi() % cands.size()]
+	var s := spawn_bug("sentinel", q, 0.0)
+	if s == null:
+		return
+	s.wake(0.8)
+	fx.goo(q, 14)
+	decal_layer.add_decal("goo", q, 12.0)
+	sfx("birth", q.x)
+	if not regrow_toast:
+		regrow_toast = true
+		toast("TOAST_SENTINEL_REGROW", Color("ff7b6b"))
+
+
+## Valor de settings.landings[key]: número ou { facil, normal, dificil } pela dificuldade ESCOLHIDA (o apoio).
+func _landing_val(key: String) -> float:
+	var v = settings.landings.get(key, 0.0)
+	if v is Dictionary:
+		return float(v.get(diff_key, v.get("normal", 0.0)))
+	return float(v)
+
+
+## Desembarque: lanchas de reforço a cada `interval` s (tirando da reserva do navio), um tanque a cada `tank_every` s
+## para quem está sem tanque. Antes da bandeira chegam pelo mar (Vehicle "boat"); depois, caem do céu na bandeira.
+func _update_landings(dt: float) -> void:
+	if not settings.has("landings") or outcome != "":
+		return
+	if not landing_started:
+		landing_started = true
+		landing_t = _landing_val("interval")
+		landing_tank_t = _landing_val("tank_every")
+		var n0 := int(_landing_val("first")) # o grosso do desembarque, em duas lanchas logo no começo
+		if n0 > 0:
+			_send_boat(n0 / 2, false, 0.6)
+			_send_boat(n0 - n0 / 2, false, 1.4)
+		return
+	landing_t -= dt
+	if landing_t <= 0.0:
+		landing_t = _landing_val("interval") * rng.randf_range(0.9, 1.1)
+		if reserve > 0:
+			var n := mini(int(_landing_val("size")), reserve)
+			reserve -= n
+			_land(n)
+			if reserve == 0:
+				toast("TOAST_RESERVE_EMPTY", Color("ff9f43"))
+	landing_tank_t -= dt
+	if landing_tank_t <= 0.0:
+		landing_tank_t = _landing_val("tank_every")
+		for c in commanders:
+			if c.disconnected:
+				continue
+			var has_tank := false
+			for rb in robots:
+				if rb.pid == c.pid and not rb.dead:
+					has_tank = true
+			if has_tank:
+				continue
+			if beachhead != null:
+				call_robot(c) # depois da bandeira, o tanque entra pela borda mais perto
+			else:
+				_send_boat(0, true, 0.0, c.pid)
+			toast("TOAST_TANK_LANDING", Bal.PLAYER_COLORS[c.pid % Bal.PLAYER_COLORS.size()], {p = c.pid + 1})
+
+
+func _next_landing_pid() -> int:
+	for k in commanders.size():
+		var pid := (landing_pid + k) % commanders.size()
+		if not commanders[pid].disconnected:
+			landing_pid = pid + 1
+			return pid
+	return 0
+
+
+func _land(n: int) -> void:
+	if beachhead != null: # cabeça de praia no planalto: a tropa cai do céu junto da bandeira
+		var pid := _next_landing_pid()
+		for i in n:
+			var a := TAU * float(i) / float(n) + rng.randf() * 0.5
+			drop_soldier(beachhead.position + Vector2(cos(a), sin(a)) * 34.0, pid, 0.5 + 0.12 * i, "atacar")
+		sfx("jet", beachhead.position.x)
+	else:
+		_send_boat(n, false, 0.0)
+	toast("TOAST_LANDING", Color("9fe8ff"), {n = n, r = reserve})
+
+
+## Lancha pela borda do mar, na altura da zona de pouso (±2 casas).
+func _send_boat(n: int, with_tank: bool, d: float, pid: int = -1) -> void:
+	if pid < 0:
+		pid = _next_landing_pid()
+	var y := clampf(lz.y + float(rng.randi_range(-2, 2) * Bal.TILE), 48.0, Bal.WORLD_H - 48.0)
+	var v := Vehicle.new()
+	v.setup_boat(self, y, n, pid, with_tank, d)
+	v.uid = _uid()
+	vehicles.append(v)
+	entities.add_child(v)
+	sfx("engine", 0.0)
+
+
+## Bandeira fincada: a cabeça de praia avança (renascimento, lanchas e tanque chegam ali).
+func _plant_beachhead(s: Prop) -> void:
+	beachhead = s
+	lz = s.position
+	merit += Bal.MERIT.beachhead
+	toast("TOAST_BEACHHEAD", Color("9fe8ff"))
+	sfx("switch", s.position.x)
+	fx.order_ring(s.position, 90.0, Color("80c8ff"))
+
+
+## Pressão da praia (settings.beach_pressure): as hordas vêm mais fortes com os poleiros de pé e aliviam a cada um
+## que cai (Bal.LANDING.beach_low a beach_high).
+func _beach_k() -> float:
+	if not settings.get("beach_pressure", false) or perches_total <= 0:
+		return 1.0
+	var alive := 0
+	for n in nests:
+		if n.kind == "perch" and not n.dead:
+			alive += 1
+	var L: Dictionary = Bal.LANDING
+	return float(L.beach_low) + (float(L.beach_high) - float(L.beach_low)) * float(alive) / float(perches_total)
+
+
+## Pedra do teto do templo caiu em `p`: fere quem estiver embaixo (humanos e insetos) e levanta poeira.
+func rock_impact(p: Vector2) -> void:
+	var C: Dictionary = Bal.COLLAPSE
+	var rad: float = C.radius
+	human_hash.query(p, rad + 24.0, tmp_a)
+	for h in tmp_a.duplicate():
+		if not h.dead and h.position.distance_to(p) < rad + h.r:
+			damage_human(h, float(C.damage))
+	bug_hash.query(p, rad + 24.0, tmp_b)
+	for b in tmp_b.duplicate():
+		if not b.dead and b.position.distance_to(p) < rad + b.r:
+			damage_enemy(b, float(C.bug_damage))
+	fx.dust(p, 18)
+	fx.spark(p, 4)
+	decal_layer.add_decal("rubble", p, 12.0)
+	sfx("wallbreak", p.x)
+	shake(2.5)
+
+
 func acid_impact(p: Vector2) -> void:
 	var M: Dictionary = Bal.MOTHER
 	human_hash.query(p, M.mortar_radius + 24.0, tmp_a)
@@ -1096,10 +1366,11 @@ func danger_dir(p: Vector2, r: float) -> Vector2:
 		if d.length() < hz.r + r + 6.0:
 			out += d.normalized() if d.length() > 0.5 else Vector2.RIGHT
 	for gr in projectiles.grenades:
-		if not gr.acid or gr.T - gr.t > 0.9:
+		var rock: bool = gr.get("rock", false)
+		if not (gr.acid or rock) or gr.T - gr.t > 0.9:
 			continue
 		var d2: Vector2 = p - gr.b
-		if d2.length() < Bal.MOTHER.mortar_radius + r + 6.0:
+		if d2.length() < (float(Bal.COLLAPSE.radius) if rock else Bal.MOTHER.mortar_radius) + r + 6.0:
 			out += d2.normalized() if d2.length() > 0.5 else Vector2.UP
 	return out.normalized() if out != Vector2.ZERO else Vector2.ZERO
 
@@ -1474,7 +1745,12 @@ func update(dt: float) -> void:
 	_update_hazards(dt)
 	_update_switches_and_crystal(dt)
 	_update_extraction(dt)
+	_update_temple(dt)
+	_update_landings(dt)
 	_update_webs()
+	if not sandbag_hint and time >= 5.0 and settings.get("sandbags", false) and tutorial == null:
+		sandbag_hint = true
+		toast("TOAST_SANDBAGS_HINT", Color("ffd166"))
 	if not convoy_path.is_empty() and outcome == "":
 		_update_convoy(dt)
 	if tutorial != null and outcome == "":
@@ -1493,7 +1769,7 @@ func update(dt: float) -> void:
 			_finish("defeat", outcome_reason)
 		elif res == "done":
 			_finish("victory", "END_OBJECTIVE_DONE")
-		elif troops <= 0 and alive_commanders().is_empty():
+		elif troops <= 0 and reserve <= 0 and alive_commanders().is_empty(): # (desembarque: o navio ainda tem gente)
 			_finish("defeat", "END_NO_TROOPS")
 		elif _area_secure(dt):
 			_finish("victory", "END_AREA_SECURE")
@@ -1509,6 +1785,9 @@ func _update_respawns(dt: float) -> void:
 			continue
 		if c.respawn_timer > 0.0:
 			c.respawn_timer -= dt
+		if c.respawn_timer <= 0.0 and troops <= 0 and reserve > 0 and outcome == "":
+			reserve -= 1 # desembarque: sem tropa em campo, o comandante volta numa vaga do navio
+			troops += 1
 		if c.respawn_timer <= 0.0 and troops > 0 and outcome == "":
 			_respawn_commander(c)
 
@@ -1781,7 +2060,7 @@ func _update_hordes(dt: float) -> void:
 	if horde_timer > 0.0:
 		return
 	var growth: float = 1.0 + (time / 60.0) * float(hz.get("growth", Bal.HORDES.growth_per_min)) * pressure
-	var boost: float = pressure * crowd
+	var boost: float = pressure * crowd * _beach_k()
 	var min_iv: float = float(hz.get("min_interval", Bal.HORDES.min_interval)) / boost
 	horde_timer = maxf(min_iv, hz.interval / (diff.spawn * boost * growth)) * rng.randf_range(0.85, 1.15)
 	var groups: int = int(hz.get("groups", 1)) # grupos por onda, cada um por uma borda sorteada
@@ -1912,6 +2191,9 @@ func _update_switches_and_crystal(dt: float) -> void:
 			if s.progress >= 1.0:
 				s.active = true
 				s.progress = 1.0
+				if s.kind == "flag":
+					_plant_beachhead(s)
+					continue
 				merit += Bal.MERIT.switch
 				toast("TOAST_RELAY_ON", Color("7cff8a"))
 				sfx("switch", s.position.x)
@@ -1937,6 +2219,8 @@ func _update_switches_and_crystal(dt: float) -> void:
 ## com hordes.after_crystal, as hordas mudam para o ritmo da fuga.
 func _on_crystal_taken() -> void:
 	crystal_taken_at = time
+	collapse_t = 2.0
+	regrow_t = float(Bal.SENTINEL_REGROW.first)
 	var any := false
 	for b in bugs:
 		if b.kind == "sentinel" and not b.dead and not b.awake:
@@ -1948,6 +2232,9 @@ func _on_crystal_taken() -> void:
 	if any:
 		toast("TOAST_ALARM", Color("ff5a5a"))
 		sfx("alarm", crystal.p.x)
+	if settings.has("collapse"):
+		toast("TOAST_COLLAPSE", Color("ffb36b"))
+		shake(4.0)
 
 
 ## settings.extraction_wait: com o cristal na zona de 'E', a nave é chamada e chega em N s. O relógio só corre
@@ -2097,6 +2384,11 @@ func _objective_update() -> String:
 				outcome_reason = "END_CONVOY_LOST"
 				return "failed"
 			return "done" if convoy_state == "arrived" else ""
+		"demolish":
+			for n in nests:
+				if n.kind == "bunker" and not n.dead:
+					return ""
+			return "done"
 		"retrieve":
 			if float(settings.get("extraction_wait", 0.0)) > 0.0:
 				return "done" if extract_done else ""
@@ -2159,6 +2451,17 @@ func objective_parts() -> Array:
 		"tutorial":
 			if tutorial != null:
 				return tutorial.objective_parts()
+		"demolish":
+			var bhp := 0.0
+			var perches := 0
+			for n in nests:
+				if n.dead:
+					continue
+				if n.kind == "bunker":
+					bhp += n.hp
+				elif n.kind == "perch":
+					perches += 1
+			return ["OBJ_DEMOLISH", {hp = roundi(bhp), left = perches, total = perches_total}]
 		"escort":
 			var gp3 := 0
 			if generator != null:

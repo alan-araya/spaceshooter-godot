@@ -94,7 +94,12 @@ Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do 
 - **Fazer**: o manual de campo (como jogar) abre antes, com o botão COMEÇAR TREINAMENTO. **Pular**: vai ao
   briefing da Missão 1 (o manual ainda aparece uma vez no COMEÇAR, como antes).
 - Também na seleção de missão (**TREINAMENTO**, com ✓ quando concluído) e no menu de pausa
-  (**Pular treinamento** → Missão 1). Sempre no Recruta; só local (fica fora do lobby de rede).
+  (**Pular treinamento** → Missão 1). Sempre no Recruta.
+- **Em grupo** (playtest de 2026-12-11): MULTIPLAYER → NESTE PC tem **TREINAMENTO EM GRUPO** ao lado de ESCOLHER
+  MISSÃO, e no lobby de rede **TROCAR MISSÃO** passa pelo treinamento depois da última missão. Cada comandante
+  recebe um pelotão no passo 3, e o passo conta quando qualquer um cumpre. Em rede só o host roda o roteiro; o
+  snapshot leva passo, fase, "muito bem!" e marcador (protocolo 8), e o cartão do cliente mostra "ESC / START: menu".
+  No fim, o host leva todos à Missão 1, repete ou volta ao lobby.
 - Mapa próprio inspirado na Missão 1 (deserto ao amanhecer): `Missions.TUTORIAL`, fora de `LIST`
   (`Game.mission_index = Missions.TUTORIAL_INDEX` = -1). Sem hordas, emboscadas, flores ou itens aleatórios.
 - Roteiro em `scripts/sim/tutorial.gd`: 13 passos, um elemento por vez, cada um cria o que precisa em posições
@@ -150,6 +155,7 @@ Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do 
 ### 3.5 Pausa
 - Continuar, Reiniciar missão, **Áudio**, Menu principal (no treinamento, também Pular treinamento).
 - Em rede a partida não pausa: o menu por cima também tem **Áudio**.
+- **ESC / START de novo fecha** a pausa e o menu de rede (do ÁUDIO, volta para ele); o B do controle também fecha.
 
 ### 3.5.1 Áudio
 - Menu **ÁUDIO** no menu principal e na pausa (ESC / START): **Volume geral**, **Música**, **Efeitos** e
@@ -193,11 +199,15 @@ continua lá quando o comandante manda SEGUIR.
 | Normal | patrulha perto de onde estava, atira no inimigo mais próximo, recua se encostarem |
 | Atacar | avança pelo campo de fluxo até insetos e ninhos; para a ~1,5 tile e atira |
 | Defender | volta ao ponto onde recebeu a ordem e segura a posição |
-| Seguir | formação em anéis em volta do comandante (ângulo áureo) |
+| Seguir | fileiras de 4 atrás do comandante; se esse ponto não está à vista dele (caverna: cairia do outro lado da rocha), fila indiana pelo **rastro** do comandante (`Commander.trail`, um ponto a cada 12 px), no mesmo corredor |
+
+Reforço que pousa perto do comandante (buggies, esquadrão da barra de apoio, Continuar) chega **com a ordem dele**:
+em Seguir já vem atrás (antes ficava em Normal no ponto do pouso e parecia que "não seguia").
 
 O **tanque** (apoio "Blindado", item 3 e o `R` das fases de cristal; 55 PV e canhão a cada 0,3 s desde o playtest
 de 2026-12-08, com 90 PV era apelão) tem dono e obedece às mesmas ordens, no mesmo
-raio (`Bal.TANK`; cor do dono no casco, anel e barra de vida): **Seguir** vai atrás do comandante a ~2 casas e atira
+raio (`Bal.TANK`; cor do dono no casco, anel e barra de vida): **Seguir** vai ao ponto do **rastro** do comandante a ~2 casas (sempre no corredor por onde ele passou; o ponto
+"em linha reta" caía do outro lado da rocha nas Grutas e o tanque ia parar num beco) e atira
 andando (a torre gira à parte); o caminho dele só passa por trechos de **2 casas de largura**
 (`Grid.tank_path_next`: busca sobre blocos 2×2 livres, andando pelo meio do corredor; a busca antiga por casas
 encostava nas quinas e empacava nas saídas da boca da caverna): diante
@@ -305,7 +315,8 @@ ideias de 2026-12-08), com a arte de `docs/ideias/ASSETS_FASES_D_E.md`. Mecânic
   (`pickup_interval 1,8`); as Grutas perderam o reforço e o 2º tanque do mapa e ganharam hordas mais pesadas no
   Soldado/Veterano (pressão 1,3/1,55) e matriarcas pelas tocas; a Travessia ganhou hordas de 2 grupos a cada ~9 s
   desde os 30 s, matriarcas pelo norte e pelo sul e o transporte com blindagem menor (`bite_k 0,5`).
-- **Sacos de areia** (`settings.sandbags`, do Templo até o fim): tecla própria (R / ponto e vírgula / Y no controle).
+- **Sacos de areia** (`settings.sandbags`; estreiam nas Grutas desde o playtest de 2026-12-12 e valem no Templo, no
+  Desembarque e no Coração): tecla própria (R / ponto e vírgula / Y no controle).
   O comandante monta uma linha de 3 casas de muro fraco (24 PV) uma casa à frente, perpendicular ao olhar (diagonal
   no olhar diagonal). Leva 1,2 s parado (andar cancela; não atira enquanto monta); não monta em casa ocupada nem com
   inseto acordado a 1,5 casa. 2 kits no início, até 3, um volta a cada 30 s; no máximo 9 casas por comandante (o
@@ -314,8 +325,51 @@ ideias de 2026-12-08), com a arte de `docs/ideias/ASSETS_FASES_D_E.md`. Mecânic
   "tocas"), senão ~1 horda em 5 não achava lugar.
 - Rede: protocolo 7 (comando com 11 bytes: contador de sacos; snapshot com dono/ordem do tanque, sentinela
   acordada, kits e montagem do comandante; eventos `sandbag` e `web`; queda da teia pelo evento `wall`).
+- Playtest de 2026-12-11:
+  - **Grutas:** o mapa tinha gargalos de 1 casa (cristais `^` no meio de corredores de 2 e uma quina diagonal) que
+    deixavam 2/3 do mapa, inclusive o coração, fora do alcance do tanque. Os cristais foram para a parede e o
+    tanque alcança 294 de 295 blocos. Na volta de teste (`-- --test --probe-follow=md`: sem inimigos, o comandante
+    dá a volta no mapa com pelotão e tanque em Seguir), o tanque desistia 12 vezes e passou a 0, e nenhum soldado
+    em Seguir fica para trás.
+  - **Templo, "super simples mesmo no Soldado":** depois do alarme o templo se defende. O **teto desaba**
+    (`settings.collapse.from_col`, `Bal.COLLAPSE`): uma pedra a cada ~1,2 s cai perto de quem está dentro do
+    templo, com sombra e anel de aviso de 1,25 s, 2 de dano em humanos e 5 em insetos; soldados fogem do anel.
+    As **sentinelas brotam de novo** (`settings.sentinel_regrow`, `Bal.SENTINEL_REGROW`): a cada ~12 s, uma
+    sentinela morta volta acordada num nicho vazio longe dos humanos (150 px). A pressão sobe para
+    0,8 / 1,2 / 1,5 e a calmaria das ondas cai para 7 s.
+  - **Sacos de areia no controle:** o painel do jogador mostra o botão ao lado dos kits (**Y** amarelo com
+    controle ligado, senão R ou ;). Aos 5 s de missão aparece o aviso "SACOS DE AREIA: R (P1), ; (P2) OU Y NO
+    CONTROLE", e a calmaria repete as teclas. O texto do treinamento ainda dizia "LB (ou X / Y)" para as ordens,
+    mas o Y é dos sacos desde 2026-12-08; corrigido.
+  - Rede: protocolo 8 (pedra do teto no snapshot das granadas, bit 4; treinamento).
 
 ### 4.6.1 Campanha
+
+**Desembarque na Praia Ferrugem (M10, `mf`).** Plano e planta em `docs/ideias/FASE_DESEMBARQUE.md`. Mecânicas:
+- tile `o` (`Grid.WATER`): ninguém anda, tiro e cuspe passam; o chão desenha mar, espuma e areia molhada;
+- `settings.bug_difficulty = "dificil"`: insetos sempre com as regras do Veterano; tropas e lanchas seguem a
+  dificuldade escolhida;
+- `settings.landings` (por dificuldade): `first` soldados em 2 lanchas no começo, `size` a cada `interval` s tirados
+  da `reserve` do navio (rodapé: NAVIO: N), um tanque a cada `tank_every` s para quem está sem. Sem tropa em campo, o
+  comandante renasce tirando 1 do navio; a derrota só vem com o navio vazio. Lancha = `Vehicle` "boat" (entra pela
+  borda esquerda, baixa a rampa na areia); quem pousa longe do comandante vem em Atacar;
+- **arqueira** (`Bal.ARCHER`): fixa, rajada de 3 cuspes mirados à frente de quem corre, com brilho de aviso de 0,4 s;
+  linha livre obrigatória (rocha, muros, portões e ouriços param o cuspe);
+- **poleiro** `P` (`Bal.PERCH`): 2 arqueiras; enquanto de pé repõe a morta em 12 s; derrubá-lo leva as dele;
+- **cobertura** (`Unit.armor`): bala e chamas fazem 50% na arqueira, 30% no poleiro e 10% na casamata; granada,
+  canhão, plasma, bomba e pedra fazem dano cheio;
+- **pressão da praia** (`settings.beach_pressure`): hordas × (0,5 + 0,8 × poleiros de pé / total);
+- **bandeira** `B`: um relé (parado em cima até fincar); fincada, o pouso passa para ela e as lanchas viram tropa
+  caindo do céu ali;
+- objetivo `demolish`: derrubar a casamata `Q` (`Bal.BUNKER`, 400 PV, não solta insetos);
+- ouriço: muro `=` solto no tema `beach` desenhado como vigas cruzadas (cobertura contra o cuspe).
+- Rede: protocolo 9 (arqueira com aviso, poleiro, casamata, lancha, reserva do navio).
+- Sonda (`--probe-assault=mf`, 2 sementes, 2026-12-12): o bot derruba os 4 poleiros do penhasco em ~2 min e perde
+  por volta dos 185 s nas três dificuldades (não usa sacos nem finca a bandeira antes da segunda linha).
+- Arte (2026-12-12, "a arqueira parece um meme"): arqueira, poleiro, casamata e lancha saíram do Codex com a folha da
+  sentinela, dos ninhos e dos veículos como referência de estilo (`art_src/codex/<nome>/`); a arqueira é da mesma
+  espécie da sentinela, magra, com bulbo de veneno e um "cano" na cabeça que brilha no aviso. As arqueiras ficam de
+  guarda NA FRENTE do poleiro (em cima dele viravam um borrão). A bandeira continua desenhada por código.
 
 Linha de Trincheiras (M4): enxame contínuo por norte, leste e oeste desde os 10 s (2 grupos por onda, crescendo);
 sem ninhos, 3 grupos e mais rápido. Cota de 650 abates (× taxa de spawn da dificuldade). Recruta com pressão 0,7.
@@ -333,10 +387,11 @@ muito mérito e soldados, o resto da defesa ficava fácil (playtest de 2026-11-2
 | 4 | Posto Avançado Eco | survive 210 s | dois anéis (sacos de areia + muralha), hordas a partir de 40 s |
 | 5 | Travessia Rubra | escort | o gerador do Posto Eco vai de transporte pelo cânion até as Trincheiras; 3 barricadas, 4 ninhos, hordas pelo norte e pelo sul |
 | 6 | Linha de Trincheiras | hold 400 abates | duas trincheiras com metralhadoras de ponto, hordas pelo norte e pelos flancos |
-| 7 | Grutas de Vidro | retrieve (coração) | caverna (`cave`) em labirinto: corredores de 2 casas para o tanque e vãos de 1 só para a infantaria, 15 teias que voltam a crescer, coração com 4 entradas; começa com um tanque em Seguir; hordas pelas duas tocas e, com o cristal, também pela boca da caverna |
+| 7 | Grutas de Vidro | retrieve (coração) | caverna (`cave`) em labirinto: corredores de 2 casas para o tanque e vãos de 1 só para a infantaria, 15 teias que voltam a crescer, coração com 4 entradas; começa com um tanque em Seguir; estreia dos sacos de areia; nada nasce perto do pouso (sem emboscadas): até o cristal só os ninhos, e com ele na mão as hordas e as matriarcas sobem pela toca de baixo (playtest de 2026-12-12) |
 | 8 | Fortaleza Bastião | survive 240 s | muralhas concêntricas, portões desalinhados, fosso de ácido, 8 metralhadoras; faixa larga fora da muralha e enxame quase contínuo (grupos de 2–3 a cada ~2 s, crescendo +42%/min) |
-| 9 | Templo das Sentinelas | retrieve (altar) | noite (`night`), templo (`temple`) com 12 sentinelas dormindo, salão fechado por 5 teias, cristal no altar; o alarme traz ondas com calmaria; sacos de areia liberados; espera de 40 s pela nave na extração |
-| 10 | Coração da Colmeia | retrieve | final: interior da colmeia (chão de caverna tingido de roxo-carne, com trepadeiras; era piso metálico), cristal e extração (sacos de areia valem aqui também) |
+| 9 | Templo das Sentinelas | retrieve (altar) | noite (`night`), templo (`temple`) com 12 sentinelas dormindo, salão fechado por 5 teias, cristal no altar; o alarme traz ondas com calmaria, o teto desabando em quem fica dentro e sentinelas brotando de novo; sacos de areia liberados; espera de 45 s pela nave na extração |
+| 10 | Desembarque na Praia Ferrugem | demolish | praia (`beach`, mar `o`) em manhã nublada (`overcast`); difícil por padrão (insetos sempre do Veterano, a dificuldade escolhida só muda o apoio); lanchas trazem o desembarque e reforço da reserva do navio, e um tanque de tempos em tempos; 6 poleiros com 2 arqueiras cada (a "pressão da praia" cai a cada poleiro); bandeira que leva a cabeça de praia ao planalto; casamata da colmeia que só cai com explosivos. Ver abaixo |
+| 11 | Coração da Colmeia | retrieve | final: interior da colmeia (chão de caverna tingido de roxo-carne, com trepadeiras; era piso metálico), cristal e extração (sacos de areia valem aqui também) |
 
 Os mapas das defesas (Posto Eco, Trincheiras, Fortaleza) são gerados por `tools/build_maps.py`. Brejo e Travessia
 saíram de `docs/ideias/NOVAS_FASES.md` (2026-12-08). A ordem de `Missions.LIST` é a da campanha; o progresso salvo

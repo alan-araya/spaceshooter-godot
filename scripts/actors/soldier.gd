@@ -193,7 +193,8 @@ func _tick_patrol(t: Unit, dist_t: float, speed: float, dt: float) -> void:
 			face = (wander - position).angle()
 
 
-## Ponto na formação: fileiras de 4 atrás do comandante, viradas para onde ele olha.
+## Ponto na formação: fileiras de 4 atrás do comandante, viradas para onde ele olha. Se esse ponto não está à vista
+## do comandante (caverna: cairia do outro lado da rocha), vira fila indiana pelo rastro dele, no mesmo corredor.
 func _formation_point(cmd: Commander) -> Vector2:
 	var S: Dictionary = Bal.SOLDIER
 	var fwd := Vector2(cos(cmd.face), sin(cmd.face))
@@ -205,7 +206,16 @@ func _formation_point(cmd: Commander) -> Vector2:
 	var p := cmd.position - fwd * back + right * lat
 	p.x = clampf(p.x, 12.0, Bal.WORLD_W - 12.0)
 	p.y = clampf(p.y, 12.0, Bal.WORLD_H - 12.0)
-	return p
+	if world.grid.line_clear_thick(cmd.position, p, r, Grid.MODE_HUMAN):
+		return p
+	var tb: float = S.follow_back + slot * S.follow_file
+	var tp := cmd.trail_point(tb)
+	var ahead := cmd.trail_point(maxf(0.0, tb - 10.0))
+	if ahead.distance_to(tp) > 0.5: # um passinho para o lado, alternado, se couber
+		var side := (ahead - tp).normalized().orthogonal() * (8.0 if slot % 2 == 0 else -8.0)
+		if world.grid.line_clear_thick(tp, tp + side, r, Grid.MODE_HUMAN):
+			tp += side
+	return tp
 
 
 func sync_visual() -> void:

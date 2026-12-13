@@ -9,11 +9,13 @@ extends RefCounted
 ## Cada projétil leva o dono (comandante 0..3 ou nenhum), para o cliente trocar os próprios tiros pelos
 ## que ele mesmo desenha na hora.
 
-enum T { SOLDIER = 1, ROBOT, BUG, LARVA, MOTHER, NEST, HEART, FLOWER, PICKUP, BUGGY, DROPSHIP, SENTINEL }
+enum T { SOLDIER = 1, ROBOT, BUG, LARVA, MOTHER, NEST, HEART, FLOWER, PICKUP, BUGGY, DROPSHIP, SENTINEL,
+	ARCHER, PERCH, BUNKER, BOAT }
 
-const BUG_T := { "bug": T.BUG, "larva": T.LARVA, "mother": T.MOTHER, "sentinel": T.SENTINEL }
+const BUG_T := { "bug": T.BUG, "larva": T.LARVA, "mother": T.MOTHER, "sentinel": T.SENTINEL, "archer": T.ARCHER }
+const NEST_T := { "nest": T.NEST, "heart": T.HEART, "perch": T.PERCH, "bunker": T.BUNKER }
 const KIND_OF := { T.BUG: "bug", T.LARVA: "larva", T.MOTHER: "mother", T.NEST: "nest", T.HEART: "heart",
-	T.SENTINEL: "sentinel" }
+	T.SENTINEL: "sentinel", T.ARCHER: "archer", T.PERCH: "perch", T.BUNKER: "bunker" }
 const PICKS := ["reinforce", "airstrike", "robot", "flame", "plasma", "grenades"]
 const WEAPONS := ["mg", "flame", "plasma"]
 const PROJ := ["bullet", "shell", "flame", "plasma", "spit"]
@@ -65,6 +67,16 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 	b.put_utf8_string(JSON.stringify(w.objective_parts())) # [chave, valores]: o cliente traduz
 	for k in STATS:
 		b.put_u16(clampi(int(w.stats[k]), 0, 65535))
+	# treinamento em grupo: passo, fase, "muito bem!" e marcador (o cartão do HUD sai disso)
+	var tut := w.tutorial
+	b.put_u8(0 if tut == null else (1 | (2 if tut.finished else 0) | (4 if tut.target != Vector2.INF else 0)))
+	if tut != null:
+		b.put_u8(tut.step)
+		b.put_u8(tut._phase)
+		b.put_u8(_u8(tut.gap * 50.0))
+		if tut.target != Vector2.INF:
+			_put_pos(b, tut.target)
+	b.put_16(clampi(w.reserve, -1, 32767)) # desembarque: soldados no navio (-1 = sem lanchas)
 
 	# comandantes
 	b.put_u8(w.commanders.size())
@@ -140,6 +152,8 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 			bf |= 16
 		if g.awake:
 			bf |= 32
+		if g.warn_t > 0.0:
+			bf |= 64 # arqueira: brilho de aviso antes da rajada
 		b.put_u8(bf)
 		b.put_u8(int(g.walk_t * 4.0) % 256)
 		b.put_u8(_u8(g.attacking * 100.0))
@@ -148,7 +162,7 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 	for ne in w.nests:
 		if ne.dead:
 			continue
-		_head(b, ne.uid, T.HEART if ne.kind == "heart" else T.NEST, ne.position)
+		_head(b, ne.uid, NEST_T.get(ne.kind, T.NEST), ne.position)
 		b.put_u8(1 if ne.flash > 0.0 else 0)
 		b.put_u8(_ratio(ne.hp, ne.max_hp))
 	for f in w.flowers:
@@ -169,6 +183,9 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 			_head(b, v.uid, T.BUGGY, v.position)
 			b.put_u8(_a8(v.face))
 			b.put_u8(1 if v.visible else 0)
+		elif v.kind == "boat":
+			_head(b, v.uid, T.BOAT, v.position)
+			b.put_u8((1 if v.visible else 0) | (2 if v.phase != "in" else 0))
 		else:
 			_head(b, v.uid, T.DROPSHIP, v.position)
 			b.put_u8((1 if v.visible else 0) | (2 if v.vx < 0.0 else 0))
@@ -230,7 +247,7 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 		_put_pos(b, gr.b)
 		b.put_u8(_u8(gr.t / maxf(gr.T, 0.001) * 255.0))
 		b.put_u8(_u8(gr.T * 50.0))
-		b.put_u8((1 if gr.bomb else 0) | (2 if gr.acid else 0))
+		b.put_u8((1 if gr.bomb else 0) | (2 if gr.acid else 0) | (4 if gr.get("rock", false) else 0))
 	return b.data_array
 
 
@@ -265,6 +282,12 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 	for k in STATS:
 		st[k] = b.get_u16()
 	s.stats = st
+	var tf := b.get_u8()
+	if tf & 1:
+		var tu := { finished = (tf & 2) != 0, step = b.get_u8(), phase = b.get_u8(), gap = b.get_u8() / 50.0 }
+		tu.target = _get_pos(b) if tf & 4 else Vector2.INF
+		s.tut = tu
+	s.reserve = b.get_16()
 
 	var cmds: Array = []
 	for i in b.get_u8():
@@ -318,9 +341,10 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 				e.hp = b.get_u8() / 255.0
 				e.pid = b.get_u8()
 				e.order = Bal.ORDERS[mini(b.get_u8(), Bal.ORDERS.size() - 1)]
-			T.BUG, T.LARVA, T.MOTHER, T.SENTINEL:
+			T.BUG, T.LARVA, T.MOTHER, T.SENTINEL, T.ARCHER:
 				e.face = _ang(b.get_u8())
 				var bf := b.get_u8()
+				e.warn = (bf & 64) != 0
 				e.moving = (bf & 1) != 0
 				e.flash = (bf & 2) != 0
 				e.frenzy = (bf & 4) != 0
@@ -331,7 +355,7 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 				e.attack = b.get_u8() / 100.0
 				e.emerge = b.get_u8() / 100.0
 				e.hp = b.get_u8() / 255.0
-			T.NEST, T.HEART:
+			T.NEST, T.HEART, T.PERCH, T.BUNKER:
 				e.flash = (b.get_u8() & 1) != 0
 				e.hp = b.get_u8() / 255.0
 			T.FLOWER:
@@ -347,6 +371,10 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 				var df := b.get_u8()
 				e.visible = (df & 1) != 0
 				e.flip = (df & 2) != 0
+			T.BOAT:
+				var bo := b.get_u8()
+				e.visible = (bo & 1) != 0
+				e.ramp = (bo & 2) != 0
 		ents.append(e)
 		by_uid[e.uid] = e
 	s.ents = ents
@@ -401,6 +429,6 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 		var frac := b.get_u8() / 255.0
 		var tt := b.get_u8() / 50.0
 		var gf2 := b.get_u8()
-		gren.append({ a = ga, b = gb, frac = frac, T = tt, bomb = (gf2 & 1) != 0, acid = (gf2 & 2) != 0 })
+		gren.append({ a = ga, b = gb, frac = frac, T = tt, bomb = (gf2 & 1) != 0, acid = (gf2 & 2) != 0, rock = (gf2 & 4) != 0 })
 	s.gren = gren
 	return s

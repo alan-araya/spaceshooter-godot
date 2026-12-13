@@ -19,6 +19,7 @@ var pending := 0.0 # dano previsto de projéteis a caminho (evita desperdício d
 var emerge := 0.0 # saindo do chão / do ovo (não age, não toma tiro)
 var drop_t := 0.0 # caindo do céu (soldados de reforço)
 var is_human := false
+var armor := 0.0 # fração do dano de bala e chamas que a cobertura segura (arqueira, poleiro, casamata)
 var visual: Sprite2D
 
 

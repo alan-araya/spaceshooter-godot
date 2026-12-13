@@ -1,0 +1,6 @@
+Create ONE image, 1536x1024, saved as bunker_sheet.png. Background: flat solid pure magenta #FF00FF everywhere around the sprites (no gradient, no floor).
+Match EXACTLY the art style, outline, palette, lighting and pixel scale of the attached reference image (alien hive nest and hive heart sprites): late-1990s PC real-time-tactics pixel art, crisp hand-placed pixels, no anti-aliasing, 1-pixel dark outline, light from the top-left, 3/4 top-down view. Original design only. No text, no letters, no logos, no UI, no watermark.
+Two game sprites side by side, left half and right half, same scale, each about 680 px wide, centered in its half.
+Subject: an original alien "hive bunker": a large wide fortified dome made of overlapping thick chitin armor plates in dark umber and maroon (#4A2A22, #7A3E34) with bone-white rims (#E8D2A6), a ring of curved bone spikes around it, four low gun slits around the base glowing rust-orange (#FF8A2A), thick purple roots (#8E3FA0) anchoring it into the ground, and on top a recessed opening showing a pulsing pink-red organic core (#E0406A). Massive and threatening, clearly a fortress, about twice as wide as it is tall.
+LEFT sprite = INTACT.
+RIGHT sprite = HEAVILY DAMAGED: same silhouette, several armor plates broken off, deep cracks, the core dim and bleeding dark goo, smoke rising, scorch marks.

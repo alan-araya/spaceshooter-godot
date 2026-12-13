@@ -30,6 +30,11 @@ var in_order_next := false
 var in_order_set := ""
 var in_support := "" # pedido da barra de apoio neste quadro (chave de Bal.SUPPORT)
 var in_build := false # pedido de montar sacos de areia neste quadro
+## Rastro dos últimos passos (o mais novo no fim, um ponto a cada TRAIL_STEP px): soldados e tanque em Seguir andam
+## por ele nas cavernas, em vez de mirar um ponto "atrás" que pode cair do outro lado da rocha.
+var trail := PackedVector2Array()
+const TRAIL_STEP := 12.0
+const TRAIL_MAX := 48
 
 
 func setup(w: World, player_id: int) -> void:
@@ -63,6 +68,7 @@ func tick(dt: float) -> void:
 	face = step_move(world, self, face, in_move, in_strafe, carrying, r, dt)
 	if moving:
 		walk_t += dt * 7.0
+	_update_trail()
 	trample_flowers()
 
 	# ordens (só para os soldados deste comandante)
@@ -126,6 +132,33 @@ func tick(dt: float) -> void:
 	in_grenade = false
 	in_support = ""
 	in_build = false
+
+
+func _update_trail() -> void:
+	var n := trail.size()
+	if n == 0 or position.distance_to(trail[n - 1]) > 64.0: # começo ou salto (renasceu na zona de pouso)
+		trail = PackedVector2Array([position])
+	elif position.distance_to(trail[n - 1]) >= TRAIL_STEP:
+		trail.append(position)
+		if n + 1 > TRAIL_MAX:
+			trail.remove_at(0)
+
+
+## Ponto do rastro a `back` px (medidos pelo caminho andado) atrás da posição atual; o ponto mais antigo se o rastro
+## for mais curto.
+func trail_point(back: float) -> Vector2:
+	var p := position
+	var left := back
+	var i := trail.size() - 1
+	while i >= 0:
+		var q: Vector2 = trail[i]
+		var seg := p.distance_to(q)
+		if seg >= left and seg > 0.001:
+			return p + (q - p) * (left / seg)
+		left -= seg
+		p = q
+		i -= 1
+	return p
 
 
 static func shot_sound(weapon_key: String) -> String:

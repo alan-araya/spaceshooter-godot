@@ -18,7 +18,7 @@ const THEME_TEX := {
 	hive = { ground = "ground_cave", rock = "rock_cave", cliff = "cliff_cave" },
 }
 ## Tinta por cima das texturas do tema (cor, força): a colmeia é a caverna vista por dentro de um ser vivo.
-const THEME_TINT := { hive = [Color(0.42, 0.10, 0.36), 0.34] }
+const THEME_TINT := { hive = [Color(0.42, 0.10, 0.36), 0.34], beach = [Color(0.86, 0.80, 0.66), 0.32] } # praia: areia lavada
 ## Cor dos pedregulhos soltos por tema (corpo, luz, sombra).
 const PEBBLES := {
 	"": [Color("a8703a"), Color("d09a5a"), Color("6e4422")],
@@ -124,6 +124,8 @@ static func build(grid: Grid, theme: String, nest_cells: Array, seed_v: int) -> 
 			var pos2 := Vector2i(cx * T, cy * T)
 			if k == Grid.ACID:
 				_acid_cell(img, grid, cx, cy, rnd)
+			elif k == Grid.WATER:
+				_water_cell(img, grid, cx, cy, rnd)
 			elif k == Grid.ROCK:
 				var alien := grid.deco_at(cx, cy) == 94 # '^'
 				_rock_cell(top, grid, cx, cy, rock, cliff, alien and not crystals, false, rnd, faces)
@@ -394,6 +396,24 @@ static func _acid_cell(img: Image, grid: Grid, cx: int, cy: int, rnd: RandomNumb
 		img.fill_rect(Rect2i(x0, y0, 2, T), dark)
 	if not _is_kind(grid, cx + 1, cy, Grid.ACID):
 		img.fill_rect(Rect2i(x0 + T - 2, y0, 2, T), dark)
+
+
+## Mar ('o'): azul-acinzentado com cristas de onda; espuma na beira e areia molhada logo depois dela.
+static func _water_cell(img: Image, grid: Grid, cx: int, cy: int, rnd: RandomNumberGenerator) -> void:
+	var x0 := cx * T
+	var y0 := cy * T
+	var deep := 0.25 if _is_kind(grid, cx + 1, cy, Grid.WATER) else 0.0
+	img.fill_rect(Rect2i(x0, y0, T, T), Color("3c6a86").darkened(deep))
+	for n in 4:
+		var wx := x0 + rnd.randi_range(0, T - 10)
+		var wy := y0 + rnd.randi_range(2, T - 3)
+		img.fill_rect(Rect2i(wx, wy, rnd.randi_range(5, 9), 1), Color("7fa8bf"))
+	if not _is_kind(grid, cx + 1, cy, Grid.WATER): # arrebentação: espuma e areia molhada na casa vizinha
+		for y in T:
+			var fw := 3 + int(2.5 + 2.5 * sin(float(y0 + y) * 0.35))
+			img.fill_rect(Rect2i(x0 + T - fw, y0 + y, fw, 1), Color("e4eef2"))
+		if grid.in_bounds(cx + 1, cy):
+			img.blend_rect(_solid(T, T, Color(0.28, 0.24, 0.2, 0.28)), Rect2i(0, 0, T, T), Vector2i(x0 + T, y0))
 
 
 static func _is_kind(grid: Grid, cx: int, cy: int, k: int) -> bool:

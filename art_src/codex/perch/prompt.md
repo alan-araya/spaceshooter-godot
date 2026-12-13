@@ -1,0 +1,6 @@
+Create ONE image, 1536x1024, saved as perch_sheet.png. Background: flat solid pure magenta #FF00FF everywhere around the sprites (no gradient, no floor).
+Match EXACTLY the art style, outline, palette, lighting and pixel scale of the attached reference image (alien hive nest sprites): late-1990s PC real-time-tactics pixel art, crisp hand-placed pixels, no anti-aliasing, 1-pixel dark outline, light from the top-left, 3/4 top-down view. Original design only. No text, no letters, no logos, no UI, no watermark.
+Two game sprites side by side, left half and right half, same scale, each about 520 px wide, centered in its half.
+Subject: an original alien hive "gun perch" built into a rocky cliff edge: a squat fortified mound of hardened brown-maroon resin and fused bone plates (same organic family as the reference nests: brown resin #7A4A2E, purple roots #8E3FA0, bone spikes #E8D2A6), with a curved bone parapet on top and three dark narrow firing slits facing LEFT, each glowing rust-orange (#FF8A2A) from inside. Small purple roots grip the base. It should read clearly as a defensive bunker-nest, not as a creature.
+LEFT sprite = INTACT.
+RIGHT sprite = BADLY DAMAGED: same silhouette but cracked plates, chunks blasted off the parapet, one slit collapsed, glow dim, a little smoke.

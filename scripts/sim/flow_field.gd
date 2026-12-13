@@ -34,7 +34,7 @@ func _init(g: Grid, m: int, wc: float = 12.0) -> void:
 func _cell_cost(k: int) -> float:
 	if k == Grid.GROUND:
 		return 1.0
-	if k == Grid.ROCK or k == Grid.ACID:
+	if k == Grid.ROCK or k == Grid.ACID or k == Grid.WATER:
 		return INF
 	if k == Grid.WEB:
 		return 1.0 if mode == Grid.MODE_BUG else WEB_COST
