@@ -12,6 +12,7 @@ extends Node
 ##   --hurt-demo=SEG   aos SEG segundos dispara o aviso de dano na tela
 ##   --support-demo=SEG   aos SEG segundos dá mérito e chama um esquadrão (screenshot da barra de apoio)
 ##   --select   abre direto a seleção de missões (com --unlockall, todas liberadas)
+##   --no-intro   pula o vídeo de abertura · --mission=N --autostart --intro   começa pelo vídeo da missão (se houver)
 ##   --screen=play|single|multi|options   abre direto essa tela do menu (screenshot)
 ##   --cave-demo=SEG   aos SEG segundos leva o cristal, o P1, o pelotão e o tanque à extração e monta sacos de areia
 ##   --temple-demo=SEG   aos SEG segundos o P1 pega o cristal com o pelotão dentro do templo (pedras caindo)
@@ -34,7 +35,9 @@ extends Node
 ##     mostra a pergunta de primeira vez
 ##   --net-join-code=CÓDIGO   entra numa sala online · --net-relay força o relay TURN (teste) · --net-menu abre a tela de rede
 
-enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, AUDIO, PLAY, SINGLE, MULTI, OPTIONS }
+enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, AUDIO, PLAY, SINGLE, MULTI, OPTIONS, INTRO }
+## Missões com vídeo de "carregamento" (assets/video/intro_<id>.ogv): a primeira e as mais complexas.
+const MISSION_INTROS := ["m1", "me", "mf", "mg"]
 
 const STEP := 1.0 / 60.0
 
@@ -161,14 +164,44 @@ func _ready() -> void:
 		show_tutorial_offer()
 		return
 	if args.has("mission"):
-		if args.has("autostart"):
+		if args.has("autostart") and args.has("intro"):
+			_start_with_intro() # (o vídeo de carregamento da missão, como ao clicar COMEÇAR)
+		elif args.has("autostart"):
 			start_mission()
 		else:
 			show_briefing()
-	elif Game.first_run():
-		show_tutorial_offer()
+		return
+	var first := func() -> void:
+		if Game.first_run():
+			show_tutorial_offer()
+		else:
+			show_menu()
+	if _intro_allowed() and IntroPlayer.has_video("game"): # abertura do jogo (10 s, pula com qualquer tecla)
+		_play_intro("game", first)
 	else:
-		show_menu()
+		first.call()
+
+
+## Vídeos só no jogo de verdade: nunca sem janela (testes) nem com -- --no-intro.
+func _intro_allowed() -> bool:
+	return DisplayServer.get_name() != "headless" and not args.has("no-intro")
+
+
+## Toca um vídeo de intro por cima de tudo e chama `then` no fim (ou quando o jogador pula).
+func _play_intro(intro_name: String, then: Callable) -> void:
+	var prev := screen
+	screen = Screen.INTRO # (sem música do menu por baixo; numa missão, a simulação espera)
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	add_child(layer)
+	var ip := IntroPlayer.new()
+	layer.add_child(ip)
+	ip.setup(intro_name)
+	ip.finished.connect(func() -> void:
+		layer.queue_free()
+		if screen == Screen.INTRO:
+			screen = prev
+		then.call())
 
 
 func _on_host_left(reason: String) -> void:
@@ -566,9 +599,22 @@ func _begin_from_briefing() -> void:
 	if Game.mission_index == 0 and not Game.tutorial_seen:
 		Game.tutorial_seen = true
 		Game.save()
-		show_manual(start_mission.bind(-1, -1), L.t("MANUAL_START_MISSION"))
+		show_manual(_start_with_intro, L.t("MANUAL_START_MISSION"))
 		return
-	start_mission()
+	_start_with_intro()
+
+
+## COMEÇAR do briefing: nas missões com intro (um jogador, fora da rede), o vídeo faz o papel do carregamento:
+## o mundo é montado e a partida só começa quando o vídeo acaba ou é pulado.
+func _start_with_intro() -> void:
+	var id: String = Missions.get_mission(Game.mission_index).id
+	if Game.players == 1 and not Net.is_online() and _intro_allowed() and MISSION_INTROS.has(id) and IntroPlayer.has_video(id):
+		start_mission()
+		_play_intro(id, func() -> void:
+			_no_pause_until = Time.get_ticks_msec() + 300 # o ESC que pulou o vídeo não abre a pausa
+			screen = Screen.PLAYING)
+	else:
+		start_mission()
 
 
 func show_select() -> void:
@@ -1171,7 +1217,7 @@ func _physics_process(_delta: float) -> void:
 			_tick_loopback()
 		elif not world.replica:
 			_tick_sim() # (um mundo-réplica nunca simula: acontece por 1 quadro quando o cliente sai da rede)
-		if Input.is_action_just_pressed("pause"):
+		if Input.is_action_just_pressed("pause") and Time.get_ticks_msec() > _no_pause_until:
 			if not _overlay:
 				show_pause()
 			else:
@@ -1359,7 +1405,7 @@ func _process(delta: float) -> void:
 		stage.set_shake(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake)
 	else:
 		stage.set_shake(Vector2.ZERO)
-	if world != null and screen in [Screen.PLAYING, Screen.PAUSED, Screen.RESULT, Screen.AUDIO]:
+	if world != null and screen in [Screen.PLAYING, Screen.PAUSED, Screen.RESULT, Screen.AUDIO, Screen.INTRO]:
 		_update_camera(delta)
 	if _shot_timer >= 0.0:
 		_shot_timer -= delta
@@ -1382,6 +1428,7 @@ func _process(delta: float) -> void:
 ## Câmera dos mapas maiores que a tela: segue o centro dos comandantes deste PC (em rede, o próprio), presa às
 ## bordas do mapa. No co-op local, a tela é uma só: quem tenta sair dela fica preso na borda (world.leash).
 var _cam := Vector2.INF
+var _no_pause_until := 0
 
 
 func _update_camera(delta: float) -> void:

@@ -54,6 +54,14 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 - PDF de um documento: `python -I -X utf8 tools/build_pdf.py docs/DEVELOPMENT_JOURNEY.md` (usa o Chrome/Edge).
 - Manual de campo: `-- --manual=N` abre na página N (screenshot). Menu ÁUDIO: `-- --audio-menu`. Telas do menu:
   `-- --screen=play|single|multi|options`; seleção de missões: `-- --select --unlockall`.
+- Vídeos de intro (abertura `game` e carregamento das missões m1/me/mf/mg, `main.MISSION_INTROS`): quadros no Gemini
+  (`art_src/intros/<nome>/prompt.md` → `panel_1..N.png`), vídeo no fal.ai (Seedance 2.5, 720p, ~US$ 0,47/s; a abertura
+  é live-action ultra-realista de 30 s e usa recortes de desenho em `refs/` com papel e "não copie o estilo" no prompt,
+  nunca os quadros pintados como keyframes; as missões são desenho animado de 10 s a partir dos quadros):
+  `FAL_KEY=... python -I tools/fal_video.py art_src/intros/<nome>` (a chave só pela variável, nunca em arquivo), depois
+  `python -I tools/build_intro_video.py <nome>` (SoundCraft normaliza, Movie Maker do Godot grava o .ogv; o Theora do
+  ffmpeg 8.1 sai corrompido) → `assets/video/intro_<nome>.ogv`. `-- --no-intro` pula a abertura;
+  `-- --mission=1 --autostart --intro` começa pelo vídeo da missão.
 - Música do menu: `python -I tools/build_music.py` e depois o SoundCraft normaliza (comando na docstring) →
   `assets/audio/music_menu.wav`. Volumes por canal em `Game.volume` (Music, SFX, UI), aplicados por `Sfx.apply_volumes`.
 - Treinamento (fase tutorial, `scripts/sim/tutorial.gd`, mapa `Missions.TUTORIAL`): `-- --tutorial`

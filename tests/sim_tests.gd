@@ -55,6 +55,7 @@ func run(m: Node) -> void:
 		get_tree().quit(0 if failures.is_empty() else 1)
 		return
 	_test_missions_valid()
+	_test_intros()
 	_test_flowfield()
 	for i in Missions.count():
 		_test_mission_runs(i)
@@ -193,6 +194,16 @@ func _test_missions_valid() -> void:
 		var m := Missions.get_mission(i)
 		var errs := Missions.validate(m)
 		check(errs.is_empty(), "missão %s inválida: %s" % [m.id, str(errs)])
+
+
+## Vídeos de intro (abertura e carregamento das missões): as missões da lista existem, o caminho é o esperado e,
+## sem janela (testes, servidor), nenhum vídeo toca.
+func _test_intros() -> void:
+	for id in main.MISSION_INTROS:
+		check(_idx(String(id)) >= 0, "intro de missão sem missão: %s" % id)
+	check(IntroPlayer.path_for("m1") == "res://assets/video/intro_m1.ogv", "caminho do vídeo de intro")
+	check(not main._intro_allowed(), "sem janela, nenhuma intro deveria tocar")
+	check(L.t("INTRO_SKIP") != "INTRO_SKIP", "INTRO_SKIP sem texto")
 
 
 func _test_flowfield() -> void:

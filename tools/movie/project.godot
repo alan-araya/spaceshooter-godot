@@ -1,0 +1,18 @@
+; Projeto mínimo só para gravar .ogv com o Movie Maker (tools/build_intro_video.py). Fica fora do jogo: o editor
+; e a exportação pulam subpastas que têm o próprio project.godot. Som a 48 kHz (o padrão): com 44,1 kHz, que não divide
+; por 24 quadros, o gravador de .ogv do 4.8 entra em laço e escreve centenas de GB.
+config_version=5
+
+[application]
+
+config/name="ogv_writer"
+run/main_scene="res://ogv_writer.tscn"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[editor]
+
+movie_writer/video_quality=0.6

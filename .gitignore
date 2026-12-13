@@ -18,3 +18,9 @@ art_src/codex/**/last-message.md
 server/worker/node_modules/
 server/worker/.wrangler/
 server/worker/.dev.vars
+
+# vídeos das intros: o MP4 original da FAL e as variantes ficam só no disco (o jogo usa assets/video/*.ogv)
+art_src/intros/**/*.mp4
+art_src/intros/**/variantes/
+art_src/intros/**/_frames/
+art_src/intros/**/_audio_*.wav

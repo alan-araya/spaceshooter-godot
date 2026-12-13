@@ -52,8 +52,13 @@ a troca de arte 2D → 3D não toque na lógica (ver §8).
 Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do menu → Fazer: Manual de campo →
 [Treinamento] → Missão 1 · Pular: [Briefing da Missão 1].
 
+Antes do menu toca a **abertura** (`assets/video/intro_game.ogv`, 30 s, live-action ultra-realista, como a abertura
+de um filme: naves descendo, desembarque, combate contra o enxame e a matriarca e, no horizonte, a caverna suprema
+com o raio do cristal). Qualquer tecla, botão ou clique
+pula. Não toca sem janela nem com `-- --no-intro`.
+
 ```
-[Splash] → [Menu principal] ─┬─ Jogar ─┬─ Singleplayer (dificuldade) ──→ [Seleção de missão] → [Briefing] → [Jogo]
+[Abertura] → [Menu principal] ─┬─ Jogar ─┬─ Singleplayer (dificuldade) ──→ [Seleção de missão] → [Briefing] → [Jogo]
                               │         └─ Multiplayer (dificuldade) ─┬─ Neste PC (2–4) → [Seleção de missão] ...
                               │                                       └─ Em rede → [Rede] → [Sala] → [Jogo]
                               ├─ Opções ── Gráficos / Áudio / Idioma
@@ -133,6 +138,11 @@ Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do 
 ### 3.3 Briefing
 - Painel com o nome da missão, 3–5 linhas de texto, o objetivo e as tropas iniciais.
 - "Pressione FOGO para começar".
+- **Vídeo de carregamento** (só um jogador, fora da rede): nas missões de `main.MISSION_INTROS` (m1 Queda Quente,
+  me Templo das Sentinelas, mf Desembarque na Praia Ferrugem, mg O Cristal do Reator), COMEÇAR monta a missão e toca
+  `assets/video/intro_<id>.ogv` por cima (10 s, desenho animado, sem texto nem fala: o objetivo contado em imagens;
+  a legenda virá por chave de i18n). A partida só começa quando o vídeo acaba ou é pulado. Tentar de novo não repete
+  o vídeo. Sem o arquivo, começa direto.
 
 ### 3.4 Jogo (HUD)
 - **Topo esquerda**: retrato do soldado + **contagem de tropas** (número grande) + tempo de missão.
