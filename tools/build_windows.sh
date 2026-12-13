@@ -13,8 +13,8 @@ set -euo pipefail
 OUT="${1:?uso: bash tools/build_windows.sh <pasta de saída> [commit]}"
 REF="${2:-}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-GODOT_DIR="${GODOT_DIR:-D:/Godot Global/Godot_v4.8-beta3}"
-G="$GODOT_DIR/Godot_v4.8-beta3_win64_console.exe"
+GODOT_DIR="${GODOT_DIR:-D:/Godot Global/Godot_4.8_Engine}"
+G="$GODOT_DIR/Godot_v4.8-stable_win64_console.exe"
 
 SRC="$REPO"
 if [ -n "$REF" ]; then

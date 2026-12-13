@@ -194,7 +194,7 @@ func _tick_dropship(dt: float) -> void:
 				world.drop_soldier(dp, owner_pid, 0.45)
 			else:
 				world.projectiles.throw_grenade(dp + Vector2(0, -8), dp, 0.35, true)
-	if position.x < -160.0 or position.x > Bal.WORLD_W + 160.0:
+	if position.x < -160.0 or position.x > world.map_w + 160.0:
 		dead = true
 
 

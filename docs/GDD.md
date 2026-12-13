@@ -349,8 +349,13 @@ ideias de 2026-12-08), com a arte de `docs/ideias/ASSETS_FASES_D_E.md`. Mecânic
 - tile `o` (`Grid.WATER`): ninguém anda, tiro e cuspe passam; o chão desenha mar, espuma e areia molhada;
 - `settings.bug_difficulty = "dificil"`: insetos sempre com as regras do Veterano; tropas e lanchas seguem a
   dificuldade escolhida;
-- `settings.landings` (por dificuldade): `first` soldados em 2 lanchas no começo, `size` a cada `interval` s tirados
-  da `reserve` do navio (rodapé: NAVIO: N), um tanque a cada `tank_every` s para quem está sem. Sem tropa em campo, o
+- `settings.landings` (por dificuldade):
+  - `first` soldados em 2 lanchas no começo;
+  - enquanto houver poleiro de pé, uma lancha de `beach_size` (3) a cada `beach_interval` s (7/8/9), sem gastar o
+    navio (playtest de 2026-12-12: "mais fluxo de soldados, constante, até matar os poleiros");
+  - com os poleiros no chão, `size` a cada `interval` s tirados da `reserve` do navio (rodapé: NAVIO: N), com o
+    aviso "PRAIA LIMPA";
+  - um tanque a cada `tank_every` s para quem está sem. Sem tropa em campo, o
   comandante renasce tirando 1 do navio; a derrota só vem com o navio vazio. Lancha = `Vehicle` "boat" (entra pela
   borda esquerda, baixa a rampa na areia); quem pousa longe do comandante vem em Atacar;
 - **arqueira** (`Bal.ARCHER`): fixa, rajada de 3 cuspes mirados à frente de quem corre, com brilho de aviso de 0,4 s;
@@ -364,12 +369,40 @@ ideias de 2026-12-08), com a arte de `docs/ideias/ASSETS_FASES_D_E.md`. Mecânic
 - objetivo `demolish`: derrubar a casamata `Q` (`Bal.BUNKER`, 400 PV, não solta insetos);
 - ouriço: muro `=` solto no tema `beach` desenhado como vigas cruzadas (cobertura contra o cuspe).
 - Rede: protocolo 9 (arqueira com aviso, poleiro, casamata, lancha, reserva do navio).
-- Sonda (`--probe-assault=mf`, 2 sementes, 2026-12-12): o bot derruba os 4 poleiros do penhasco em ~2 min e perde
-  por volta dos 185 s nas três dificuldades (não usa sacos nem finca a bandeira antes da segunda linha).
+- Sonda (`--probe-assault=mf`, 2 sementes, 2026-12-12):
+  - antes do fluxo constante: o bot derrubava os 4 poleiros do penhasco em ~2 min e perdia por volta dos 185 s;
+  - depois: derruba os 6 em 2,5 a 6,5 min e aguenta de 280 a 479 s nas três dificuldades;
+  - ainda perde, porque não usa sacos, não finca a bandeira e não vai na casamata.
 - Arte (2026-12-12, "a arqueira parece um meme"): arqueira, poleiro, casamata e lancha saíram do Codex com a folha da
   sentinela, dos ninhos e dos veículos como referência de estilo (`art_src/codex/<nome>/`); a arqueira é da mesma
   espécie da sentinela, magra, com bulbo de veneno e um "cano" na cabeça que brilha no aviso. As arqueiras ficam de
   guarda NA FRENTE do poleiro (em cima dele viravam um borrão). A bandeira continua desenhada por código.
+
+**O Cristal do Reator (M11, `mg`) e os mapas com rolagem.** Plano em `docs/ideias/MAPAS_COM_ROLAGEM.md` e
+`docs/ideias/FASE_G_CRISTAL_DO_REATOR.md`. Primeira versão, 2026-12-12:
+- **Mapa de qualquer tamanho:** a grade, os hashes e o chão saem do mapa (`world.map_w/map_h`). O `validate` aceita
+  mapas maiores que 40×20, nunca menores.
+- **Câmera:** o palco desenha o mundo deslocado (`Stage.set_camera`). Segue o centro dos comandantes deste PC (em
+  rede, o próprio), presa às bordas do mapa. Ainda sem zoom.
+- **Trava do co-op local** (`world.leash`): ninguém sai da tela compartilhada; só o passo para fora é barrado.
+- **Névoa** (`settings.fog`, `reveal`): três estados. Nunca vista = preta; já vista = escurecida e sem insetos; à
+  vista = normal.
+  - Visão: comandante 10 casas, tanque 8, soldado 6 (`Bal.FOG`), sem bloqueio por parede por enquanto.
+  - O desenho (`FogLayer`) calcula a própria visão, inclusive no cliente de rede. A simulação tem a dela
+    (`world.seen`), e ninho em casa nunca vista dorme.
+- **HUD:** minimapa no canto de baixo à direita (terreno visto, tela atual, comandantes, cristal e reator) e uma seta
+  na borda para o objetivo fora da tela.
+- **Objetivo `reactor`:** pegar o `K`, entregar a até 48 px do `G` e segurar a contagem (`objective.time`, 120 s).
+  - O reator (300 PV, `settings.reactor_hp`) só vira alvo dos insetos depois da entrega.
+  - Hordas em três etapas: a busca, `after_crystal` e `siege`. O `spot_share` do cerco é por dificuldade
+    (Recruta 0,25, Soldado 0,4, Veterano 0,75 das hordas saindo de tocas coladas na muralha), com matriarcas
+    também ali.
+  - Rede: protocolo 10, com a contagem no snapshot.
+- **Sonda do cerco** (`--probe-siege=mg`, 2 sementes, ninhos limpos):
+  - Recruta: vence com 81% da base tomada, ou perde aos 101 s.
+  - Soldado: vence com 96% da base tomada, ou perde aos 101 s.
+  - Veterano: perde por volta dos 40 s.
+  - Desempenho: 100+ FPS no pior momento do cerco, com 200 insetos.
 
 Linha de Trincheiras (M4): enxame contínuo por norte, leste e oeste desde os 10 s (2 grupos por onda, crescendo);
 sem ninhos, 3 grupos e mais rápido. Cota de 650 abates (× taxa de spawn da dificuldade). Recruta com pressão 0,7.
@@ -391,7 +424,8 @@ muito mérito e soldados, o resto da defesa ficava fácil (playtest de 2026-11-2
 | 8 | Fortaleza Bastião | survive 240 s | muralhas concêntricas, portões desalinhados, fosso de ácido, 8 metralhadoras; faixa larga fora da muralha e enxame quase contínuo (grupos de 2–3 a cada ~2 s, crescendo +42%/min) |
 | 9 | Templo das Sentinelas | retrieve (altar) | noite (`night`), templo (`temple`) com 12 sentinelas dormindo, salão fechado por 5 teias, cristal no altar; o alarme traz ondas com calmaria, o teto desabando em quem fica dentro e sentinelas brotando de novo; sacos de areia liberados; espera de 45 s pela nave na extração |
 | 10 | Desembarque na Praia Ferrugem | demolish | praia (`beach`, mar `o`) em manhã nublada (`overcast`); difícil por padrão (insetos sempre do Veterano, a dificuldade escolhida só muda o apoio); lanchas trazem o desembarque e reforço da reserva do navio, e um tanque de tempos em tempos; 6 poleiros com 2 arqueiras cada (a "pressão da praia" cai a cada poleiro); bandeira que leva a cabeça de praia ao planalto; casamata da colmeia que só cai com explosivos. Ver abaixo |
-| 11 | Coração da Colmeia | retrieve | final: interior da colmeia (chão de caverna tingido de roxo-carne, com trepadeiras; era piso metálico), cristal e extração (sacos de areia valem aqui também) |
+| 11 | O Cristal do Reator | reactor | **primeiro mapa com rolagem** (80×40): base em 3 anéis de muro com portões de 2 casas na primeira tela, névoa (só a base começa vista; ninho no escuro dorme), 8 ninhos no caminho, cristal num altar no canto oposto com sentinelas; entregar o cristal ao reator liga 2 min de cerco no ritmo do Bastião. Ver abaixo |
+| 12 | Coração da Colmeia | retrieve | final: interior da colmeia (chão de caverna tingido de roxo-carne, com trepadeiras; era piso metálico), cristal e extração (sacos de areia valem aqui também) |
 
 Os mapas das defesas (Posto Eco, Trincheiras, Fortaleza) são gerados por `tools/build_maps.py`. Brejo e Travessia
 saíram de `docs/ideias/NOVAS_FASES.md` (2026-12-08). A ordem de `Missions.LIST` é a da campanha; o progresso salvo

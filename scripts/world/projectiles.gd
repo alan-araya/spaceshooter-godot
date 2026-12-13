@@ -95,8 +95,8 @@ func _release(pr: Dictionary) -> void:
 
 func tick(dt: float) -> void:
 	var g := world.grid
-	var w := float(Bal.WORLD_W)
-	var h := float(Bal.WORLD_H)
+	var w := world.map_w
+	var h := world.map_h
 	var keep: Array = []
 	for pr in list:
 		pr.life -= dt

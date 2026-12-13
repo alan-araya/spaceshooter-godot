@@ -90,6 +90,20 @@ var sandbag_cells := {} # índice -> pid (muros montados pelos comandantes, sett
 var sandbag_sets: Array = [[], [], [], []] # por comandante: conjuntos montados (do mais antigo ao mais novo)
 var extraction := Vector2.INF
 var lz := Vector2.ZERO
+var map_w := float(Bal.WORLD_W) # tamanho do mundo em px (o do mapa; maior que a tela nos mapas com rolagem)
+var map_h := float(Bal.WORLD_H)
+## Trava do co-op local nos mapas com rolagem (a tela é uma só): os comandantes não saem deste retângulo. Vazio = sem
+## trava (uma tela, um jogador, rede e testes). Quem define é a câmera (main.gd), só neste PC.
+var leash := Rect2()
+## Névoa (settings.fog): casas já vistas pelo time. Ninho em casa nunca vista dorme (não solta inseto). É regra, então
+## a simulação tem a própria cópia (determinística); o desenho da névoa é o FogLayer.
+var fog_on := false
+var seen := PackedByteArray()
+var fog_layer: FogLayer = null
+## Objetivo `reactor`: o cristal entregue ao lado do reator ('G') liga a contagem (objective.time); o cerco dura até ela
+## chegar a zero. -1 = ainda não começou.
+var reactor_t := -1.0
+var siege_at := -1.0
 var nest_cells: Array = []
 var fertile_cells: Array = []
 var acid_cells: Array = [] # Vector2 (centro) — bolhas animadas
@@ -168,7 +182,10 @@ func setup(mission_index: int, difficulty: String, players: int, seed_v: int = 1
 	diff_key = difficulty
 	diff = Bal.DIFFICULTY[difficulty].duplicate()
 	rng.seed = seed_v
-	grid = Grid.new()
+	var mrows: Array = mission.map # tamanho do mundo = tamanho do mapa (40×20 é uma tela; maiores rolam)
+	grid = Grid.new(String(mrows[0]).length(), mrows.size())
+	map_w = float(grid.cols * Bal.TILE)
+	map_h = float(grid.rows * Bal.TILE)
 	troops = diff.troops
 	settings = { max_flowers = Bal.FLOWER.max_on_map, ambush = true, pickup_interval = 1.0 }
 	settings.merge(mission.get("settings", {}), true)
@@ -193,8 +210,8 @@ func setup(mission_index: int, difficulty: String, players: int, seed_v: int = 1
 	pickup_timer = rng.randf_range(Bal.PICKUPS.spawn_min, Bal.PICKUPS.spawn_max) * settings.pickup_interval * 0.6
 	ambush_timer = Bal.AMBUSH.start_after
 
-	bug_hash = SpatialHash.new(Bal.WORLD_W, Bal.WORLD_H, 32.0)
-	human_hash = SpatialHash.new(Bal.WORLD_W, Bal.WORLD_H, 32.0)
+	bug_hash = SpatialHash.new(int(map_w), int(map_h), 32.0)
+	human_hash = SpatialHash.new(int(map_w), int(map_h), 32.0)
 	ff_bug = FlowField.new(grid, Grid.MODE_BUG)
 	ff_flower = FlowField.new(grid, Grid.MODE_BUG)
 	ff_enemy = FlowField.new(grid, Grid.MODE_HUMAN)
@@ -204,6 +221,14 @@ func setup(mission_index: int, difficulty: String, players: int, seed_v: int = 1
 	if visuals and Game.gfx >= 1:
 		var ub: float = amb.get("unit_boost", 1.0)
 		unit_tint = Color(ub, ub, ub)
+	fog_on = settings.get("fog", false)
+	if fog_on:
+		seen.resize(grid.n)
+		var rv: Array = settings.get("reveal", [])
+		if rv.size() == 4: # a base começa revelada
+			for y in range(int(rv[1]), int(rv[3]) + 1):
+				for x in range(int(rv[0]), int(rv[2]) + 1):
+					seen[grid.idx(x, y)] = 1
 	_make_layers()
 	_load_map(players)
 	if mission.objective.type == "tutorial":
@@ -283,6 +308,10 @@ func _make_layers() -> void:
 	overlay.world = self
 	overlay.mode = WorldLayer.Mode.OVERLAY
 	add_child(overlay)
+	if fog_on and visuals:
+		fog_layer = FogLayer.new()
+		fog_layer.setup(self)
+		add_child(fog_layer)
 
 
 ## Chão (base) e platôs (topo) em blocos, com mapa de relevo, mais o brilho próprio do ácido.
@@ -419,6 +448,9 @@ func _load_map(players: int) -> void:
 					if escort:
 						generator.max_hp = Bal.CONVOY.hp
 						generator.hp = generator.max_hp
+					elif settings.has("reactor_hp"): # reator do objetivo `reactor`
+						generator.max_hp = float(settings.reactor_hp)
+						generator.hp = generator.max_hp
 					entities.add_child(generator)
 				"E":
 					extraction = p
@@ -465,7 +497,7 @@ func _floor_from_neighbors(map: Array, x: int, y: int, fallback: String) -> Stri
 	for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
 		var yy: int = y + o.y
 		var xx: int = x + o.x
-		if yy < 0 or yy >= map.size() or xx < 0 or xx >= Bal.COLS:
+		if yy < 0 or yy >= map.size() or xx < 0 or xx >= grid.cols:
 			continue
 		var ch: String = map[yy][xx]
 		if ".,:_x".contains(ch):
@@ -789,6 +821,8 @@ func kill_enemy(e) -> void:
 			if n.kind == "perch" and not n.dead:
 				left += 1
 		toast("TOAST_PERCH_DOWN", Color("ffb347"), {left = left, total = perches_total})
+		if left == 0 and settings.has("landings") and settings.landings.has("beach_interval"):
+			toast("TOAST_BEACH_CLEAR", Color("9fe8ff"), {r = reserve}) # o reforço passa a sair do navio
 	elif e.kind == "bunker":
 		stats.nests += 1
 		merit += Bal.MERIT.bunker
@@ -941,8 +975,8 @@ func _update_temple(dt: float) -> void:
 				var h = inside[rng.randi() % inside.size()]
 				var sc: float = C.scatter
 				var p: Vector2 = h.position + Vector2(rng.randf_range(-sc, sc), rng.randf_range(-sc, sc))
-				p.x = clampf(p.x, 8.0, Bal.WORLD_W - 8.0)
-				p.y = clampf(p.y, 8.0, Bal.WORLD_H - 8.0)
+				p.x = clampf(p.x, 8.0, map_w - 8.0)
+				p.y = clampf(p.y, 8.0, map_h - 8.0)
 				projectiles.drop_rock(p, float(C.flight))
 	if settings.get("sentinel_regrow", false):
 		regrow_t -= dt
@@ -991,6 +1025,39 @@ func _regrow_sentinel() -> void:
 		toast("TOAST_SENTINEL_REGROW", Color("ff7b6b"))
 
 
+## Névoa: o time vê em volta de cada humano (Bal.FOG); a casa vista fica vista.
+func _update_seen() -> void:
+	for c in commanders:
+		if not c.dead:
+			_reveal(c.position, int(Bal.FOG.commander))
+	for rb in robots:
+		if not rb.dead:
+			_reveal(rb.position, int(Bal.FOG.robot))
+	for s in soldiers:
+		if not s.dead and s.drop_t <= 0.0:
+			_reveal(s.position, int(Bal.FOG.soldier))
+
+
+func _reveal(p: Vector2, rad: int) -> void:
+	var c := grid.cell_of(p)
+	var r2 := rad * rad
+	for dy in range(-rad, rad + 1):
+		var y := c.y + dy
+		if y < 0 or y >= grid.rows:
+			continue
+		for dx in range(-rad, rad + 1):
+			var x := c.x + dx
+			if x >= 0 and x < grid.cols and dx * dx + dy * dy <= r2:
+				seen[y * grid.cols + x] = 1
+
+
+func cell_seen(p: Vector2) -> bool:
+	if not fog_on:
+		return true
+	var c := grid.cell_of(p)
+	return seen[c.y * grid.cols + c.x] == 1
+
+
 ## Valor de settings.landings[key]: número ou { facil, normal, dificil } pela dificuldade ESCOLHIDA (o apoio).
 func _landing_val(key: String) -> float:
 	var v = settings.landings.get(key, 0.0)
@@ -1015,8 +1082,12 @@ func _update_landings(dt: float) -> void:
 		return
 	landing_t -= dt
 	if landing_t <= 0.0:
-		landing_t = _landing_val("interval") * rng.randf_range(0.9, 1.1)
-		if reserve > 0:
+		# praia sob fogo (algum poleiro de pé): lancha pequena e constante, que não gasta o navio
+		var beach: bool = settings.landings.has("beach_interval") and _perches_alive() > 0
+		landing_t = _landing_val("beach_interval" if beach else "interval") * rng.randf_range(0.9, 1.1)
+		if beach:
+			_land(int(_landing_val("beach_size")), false)
+		elif reserve > 0:
 			var n := mini(int(_landing_val("size")), reserve)
 			reserve -= n
 			_land(n)
@@ -1050,7 +1121,15 @@ func _next_landing_pid() -> int:
 	return 0
 
 
-func _land(n: int) -> void:
+func _perches_alive() -> int:
+	var k := 0
+	for ne in nests:
+		if ne.kind == "perch" and not ne.dead:
+			k += 1
+	return k
+
+
+func _land(n: int, announce: bool = true) -> void:
 	if beachhead != null: # cabeça de praia no planalto: a tropa cai do céu junto da bandeira
 		var pid := _next_landing_pid()
 		for i in n:
@@ -1059,14 +1138,15 @@ func _land(n: int) -> void:
 		sfx("jet", beachhead.position.x)
 	else:
 		_send_boat(n, false, 0.0)
-	toast("TOAST_LANDING", Color("9fe8ff"), {n = n, r = reserve})
+	if announce: # (a lancha da praia, a cada poucos segundos, não fica avisando)
+		toast("TOAST_LANDING", Color("9fe8ff"), {n = n, r = reserve})
 
 
 ## Lancha pela borda do mar, na altura da zona de pouso (±2 casas).
 func _send_boat(n: int, with_tank: bool, d: float, pid: int = -1) -> void:
 	if pid < 0:
 		pid = _next_landing_pid()
-	var y := clampf(lz.y + float(rng.randi_range(-2, 2) * Bal.TILE), 48.0, Bal.WORLD_H - 48.0)
+	var y := clampf(lz.y + float(rng.randi_range(-2, 2) * Bal.TILE), 48.0, map_h - 48.0)
 	var v := Vehicle.new()
 	v.setup_boat(self, y, n, pid, with_tank, d)
 	v.uid = _uid()
@@ -1559,12 +1639,12 @@ func call_reinforcements(c: Commander) -> void:
 
 
 func call_airstrike(c: Commander) -> void:
-	var y := clampf(c.position.y, 40.0, Bal.WORLD_H - 40.0)
+	var y := clampf(c.position.y, 40.0, map_h - 40.0)
 	var drops: Array = []
 	var n: int = Bal.PICKUPS.airstrike_soldiers
 	for i in n:
 		var dx := (i - (n - 1) * 0.5) * 44.0
-		drops.append({ p = Vector2(clampf(c.position.x + dx, 20.0, Bal.WORLD_W - 20.0), y), soldier = true, done = false })
+		drops.append({ p = Vector2(clampf(c.position.x + dx, 20.0, map_w - 20.0), y), soldier = true, done = false })
 	var ship := Vehicle.new()
 	ship.setup_dropship(self, Vector2(-100, y), Bal.VEHICLES.dropship_speed, 0.2, drops, c.pid)
 	ship.uid = _uid()
@@ -1586,11 +1666,11 @@ func call_airstrike(c: Commander) -> void:
 	var by := br * Bal.TILE + Bal.TILE * 0.5 if rows[br] > 0 else y + 80.0
 	var bombs: Array = []
 	var x := 24.0
-	while x < Bal.WORLD_W:
+	while x < map_w:
 		bombs.append({ p = Vector2(x, by), soldier = false, done = false })
 		x += Bal.PICKUPS.bomb_spacing
 	var bomber := Vehicle.new()
-	bomber.setup_dropship(self, Vector2(Bal.WORLD_W + 100, by), -Bal.VEHICLES.dropship_speed * 1.15, 1.6, bombs, c.pid)
+	bomber.setup_dropship(self, Vector2(map_w + 100, by), -Bal.VEHICLES.dropship_speed * 1.15, 1.6, bombs, c.pid)
 	bomber.uid = _uid()
 	vehicles.append(bomber)
 	air.add_child(bomber)
@@ -1698,6 +1778,8 @@ func update(dt: float) -> void:
 		support_cd[k] = maxf(0.0, support_cd[k] - dt)
 	_update_respawns(dt)
 	_rebuild_hashes()
+	if fog_on and frame % 9 == 0:
+		_update_seen()
 	_prof("hashes")
 	_step_flows()
 	_prof("flows")
@@ -1745,6 +1827,8 @@ func update(dt: float) -> void:
 	_update_hazards(dt)
 	_update_switches_and_crystal(dt)
 	_update_extraction(dt)
+	if reactor_t > 0.0 and outcome == "":
+		reactor_t = maxf(0.0, reactor_t - dt)
 	_update_temple(dt)
 	_update_landings(dt)
 	_update_webs()
@@ -1890,7 +1974,7 @@ func _flow_bug() -> void:
 	var targets: Array = []
 	for h in humans_alive():
 		targets.append(h.position)
-	if generator != null and not generator.dead:
+	if generator != null and not generator.dead and (mission.objective.type != "reactor" or reactor_t >= 0.0):
 		targets.append(generator.position)
 	ff_bug.compute(targets)
 
@@ -1988,7 +2072,7 @@ func _update_ambush(dt: float) -> void:
 		var a := rng.randf_range(0.0, TAU)
 		var d := rng.randf_range(Bal.AMBUSH.min_dist, Bal.AMBUSH.max_dist)
 		var p := target.position + Vector2(cos(a), sin(a)) * d
-		if p.x < 24 or p.y < 24 or p.x > Bal.WORLD_W - 24 or p.y > Bal.WORLD_H - 24:
+		if p.x < 24 or p.y < 24 or p.x > map_w - 24 or p.y > map_h - 24:
 			continue
 		if grid.kind_at(p) != Grid.GROUND:
 			continue
@@ -2018,6 +2102,8 @@ func _hordes_active() -> bool:
 		return false
 	if crystal_taken_at >= 0.0 and settings.hordes.has("after_crystal"):
 		return true
+	if reactor_t >= 0.0: # cerco do reator: até o fim da contagem
+		return true
 	if settings.hordes.get("always", false): # a missão inteira, com ou sem ninhos
 		return true
 	return _is_defense() or not nests.is_empty()
@@ -2034,7 +2120,7 @@ func _update_hordes(dt: float) -> void:
 			horde_timer = minf(horde_timer, 1.0)
 			horde_toast_at = time
 			toast("TOAST_HIVE_RAGE", Color("ff5a5a"))
-			sfx("alarm", Bal.WORLD_W * 0.5)
+			sfx("alarm", map_w * 0.5)
 		hz = hz.merged(hz.after_nests, true)
 	var started: bool = time >= float(hz.start)
 	if hz.has("after_crystal") and crystal_taken_at >= 0.0:
@@ -2052,6 +2138,9 @@ func _update_hordes(dt: float) -> void:
 			if calm:
 				return
 		started = time - crystal_taken_at >= float(hz.start)
+	if hz.has("siege") and siege_at >= 0.0: # cerco do reator: o ritmo do Bastião, até a contagem acabar
+		hz = hz.merged(hz.siege, true)
+		started = time - siege_at >= float(hz.siege.get("start", 0.0))
 	if hz.has("mothers"):
 		_update_mother_waves(hz.mothers, dt)
 	if not started:
@@ -2067,7 +2156,7 @@ func _update_hordes(dt: float) -> void:
 	for gi in groups:
 		var n := roundi(rng.randi_range(hz.size_min, hz.size_max) * sqrt(growth))
 		var p := Vector2.INF
-		if hz.has("spots") and rng.randf() < float(hz.get("spot_share", 0.5)):
+		if hz.has("spots") and rng.randf() < _per_diff(hz.get("spot_share", 0.5)):
 			p = _spot_spawn_point(hz.spots) # tocas dentro do mapa (ex.: em volta do cristal do Templo)
 		if p == Vector2.INF:
 			p = _edge_spawn_point(hz.edges)
@@ -2094,11 +2183,22 @@ func _update_mother_waves(mw: Dictionary, dt: float) -> void:
 	mother_wave_t = iv / maxf(0.1, pressure) * rng.randf_range(0.85, 1.15)
 	if mothers.size() >= mother_cap:
 		return
-	var p := _edge_spawn_point(String(mw.get("edges", "ns")))
+	var p := Vector2.INF
+	if mw.has("spots") and rng.randf() < _per_diff(mw.get("spot_share", 0.5)): # matriarca que já nasce colada na base
+		p = _spot_spawn_point(mw.spots)
+	if p == Vector2.INF:
+		p = _edge_spawn_point(String(mw.get("edges", "ns")))
 	if p == Vector2.INF:
 		return
 	ambushes.append({ p = p, t = Bal.HORDES.warn_time * 1.5, n = int(mw.get("escort", 3)) + 1, done = false, edge = true, mother = true })
 	toast("TOAST_MOTHER_WAVE", Color("ff7ae0"))
+
+
+## Número de settings: valor único ou { facil, normal, dificil } pela dificuldade escolhida.
+func _per_diff(v) -> float:
+	if v is Dictionary:
+		return float(v.get(diff_key, v.get("normal", 0.0)))
+	return float(v)
 
 
 ## Ponto de horda numa das tocas `spots` ([[x, y], ...]) que esteja livre e longe dos humanos.
@@ -2200,7 +2300,7 @@ func _update_switches_and_crystal(dt: float) -> void:
 		else:
 			s.progress = maxf(0.0, s.progress - dt * 0.25)
 	if crystal != null:
-		if not crystal.carried:
+		if not crystal.carried and not crystal.get("placed", false):
 			for c in commanders:
 				if not c.dead and c.position.distance_to(crystal.p) < 24.0:
 					crystal.carried = true
@@ -2211,8 +2311,31 @@ func _update_switches_and_crystal(dt: float) -> void:
 					if crystal_taken_at < 0.0:
 						_on_crystal_taken()
 					break
-		elif crystal.carrier != null and not crystal.carrier.dead:
+		elif crystal.carried and crystal.carrier != null and not crystal.carrier.dead:
 			crystal.p = crystal.carrier.position + Vector2(0, -22)
+			if mission.objective.type == "reactor" and generator != null and not generator.dead \
+					and crystal.carrier.position.distance_to(generator.position) < 48.0:
+				_deliver_crystal()
+
+
+## Objetivo `reactor`: o cristal fica ao lado do reator e começa a contagem do cerco.
+func _deliver_crystal() -> void:
+	var c = crystal.carrier
+	c.carrying = false
+	crystal.carried = false
+	crystal.carrier = null
+	crystal.placed = true
+	crystal.p = generator.position + Vector2(22, -4)
+	reactor_t = float(mission.objective.get("time", 120.0))
+	siege_at = time
+	horde_timer = minf(horde_timer, 0.5)
+	mother_wave_t = minf(mother_wave_t, 6.0)
+	merit += Bal.MERIT.objective / 2
+	toast("TOAST_REACTOR_CHARGING", Color("7dff6b"), {s = roundi(reactor_t)})
+	sfx("switch", generator.position.x)
+	sfx("alarm", generator.position.x)
+	shake(5.0)
+	fx.sparkle(generator.position, Color("9fe8ff"))
 
 
 ## Primeira vez que o cristal sai do lugar: alarme (todas as sentinelas acordam, em cascata a partir do altar) e,
@@ -2389,6 +2512,11 @@ func _objective_update() -> String:
 				if n.kind == "bunker" and not n.dead:
 					return ""
 			return "done"
+		"reactor":
+			if generator != null and generator.dead:
+				outcome_reason = "END_REACTOR_LOST"
+				return "failed"
+			return "done" if siege_at >= 0.0 and reactor_t <= 0.0 else ""
 		"retrieve":
 			if float(settings.get("extraction_wait", 0.0)) > 0.0:
 				return "done" if extract_done else ""
@@ -2451,6 +2579,16 @@ func objective_parts() -> Array:
 		"tutorial":
 			if tutorial != null:
 				return tutorial.objective_parts()
+		"reactor":
+			var gp4 := 0
+			if generator != null:
+				gp4 = roundi(generator.hp / generator.max_hp * 100.0)
+			if siege_at >= 0.0:
+				var left := maxf(0.0, reactor_t)
+				return ["OBJ_REACTOR_HOLD", {time = "%d:%02d" % [int(ceilf(left)) / 60, int(ceilf(left)) % 60], gen = gp4}]
+			if crystal != null and crystal.carried:
+				return ["OBJ_REACTOR_CARRY", {gen = gp4}]
+			return ["OBJ_REACTOR_FETCH", {gen = gp4}]
 		"demolish":
 			var bhp := 0.0
 			var perches := 0
@@ -2476,9 +2614,9 @@ func _finish(result: String, reason: String) -> void:
 	outcome_timer = 0.0
 	if result == "victory":
 		merit += Bal.MERIT.objective + troops * Bal.MERIT.per_surviving_troop
-		sfx("victory", Bal.WORLD_W * 0.5)
+		sfx("victory", map_w * 0.5)
 	else:
-		sfx("defeat", Bal.WORLD_W * 0.5)
+		sfx("defeat", map_w * 0.5)
 
 
 # =============================================================================

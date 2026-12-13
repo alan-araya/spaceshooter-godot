@@ -643,8 +643,8 @@ func _try_mortar(dt: float) -> void:
 	if t.moving:
 		tp += Vector2(cos(t.face), sin(t.face)) * 60.0 * M.mortar_flight
 	tp += Vector2(world.rng.randf_range(-14, 14), world.rng.randf_range(-14, 14))
-	tp.x = clampf(tp.x, 8.0, Bal.WORLD_W - 8.0)
-	tp.y = clampf(tp.y, 8.0, Bal.WORLD_H - 8.0)
+	tp.x = clampf(tp.x, 8.0, world.map_w - 8.0)
+	tp.y = clampf(tp.y, 8.0, world.map_h - 8.0)
 	world.projectiles.lob_acid(position + Vector2(0, -12), tp, M.mortar_flight)
 	face = (tp - position).angle()
 	attacking = 0.4
@@ -671,6 +671,8 @@ func _tick_birth(dt: float) -> void:
 
 
 func sync_visual() -> void:
+	if world.fog_layer != null: # névoa: inseto fora da vista do time não aparece
+		visible = world.fog_layer.visible_at(position)
 	visual.rotation = face
 	if kind == "archer":
 		visual.frame = 1 if warn_t > 0.0 or attacking > 0.0 else 0

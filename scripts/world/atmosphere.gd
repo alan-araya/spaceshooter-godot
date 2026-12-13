@@ -30,7 +30,7 @@ func setup(w: World) -> void:
 		return
 	rnd.randomize()
 	wind = cfg.get("wind", Vector2(10, 4))
-	var area := Rect2(0, 0, Bal.WORLD_W, Bal.WORLD_H)
+	var area := Rect2(0, 0, w.map_w, w.map_h)
 	var clouds: float = cfg.get("clouds", 0.0)
 	if clouds > 0.0:
 		_layer("Clouds", "res://shaders/clouds.gdshader", { strength = clouds, wind = wind }, area)
@@ -86,8 +86,8 @@ func update(dt: float) -> void:
 		return
 	t += dt
 	if motes != null:
-		var w := float(Bal.WORLD_W)
-		var h := float(Bal.WORLD_H)
+		var w := world.map_w
+		var h := world.map_h
 		var wobble := 9.0 if mote_glow else 4.0
 		for i in mp.size():
 			var p := mp[i]

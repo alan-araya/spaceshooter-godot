@@ -4,6 +4,7 @@ extends Control
 
 var world: World
 var players := 1
+var camera := Vector2.ZERO # canto de cima da tela no mundo (mapas com rolagem; main.gd atualiza)
 var _toasts: VBoxContainer
 var _font: Font
 
@@ -123,6 +124,9 @@ func _draw() -> void:
 		var rs := L.t("HUD_RESERVE", {n = world.reserve})
 		var rw := _font.get_string_size(rs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		_text(Vector2(W - 34 - mw - rw, by + 22), rs, 15, Color("9fe8ff") if world.reserve > 0 else Color("ff7b6b"))
+	if world.map_w > Bal.WORLD_W or world.map_h > Bal.WORLD_H:
+		_draw_objective_arrow()
+		_draw_minimap()
 	if world.tutorial != null and not world.tutorial.finished:
 		_draw_tutorial(world.tutorial)
 
@@ -231,6 +235,92 @@ func _text(p: Vector2, s: String, fsize: int, col: Color) -> void:
 
 ## Granada pequena (ícone de HUD, desenhada em pixels).
 var _kit: Texture2D
+
+
+# ----------------------------------------------------------------------------- mapas com rolagem
+
+const MINI_CELL := 2.0 # px do minimapa por casa
+var _mini_img: Image
+var _mini_tex: ImageTexture
+var _mini_t := 0.0
+
+
+## Minimapa no canto de cima à direita da tela de jogo: terreno já visto (o resto preto), a tela atual, os comandantes
+## nas cores dos jogadores, o cristal e o reator. A imagem é refeita a cada 0,3 s; os pontos, todo quadro.
+func _draw_minimap() -> void:
+	var g := world.grid
+	var size := Vector2(g.cols, g.rows) * MINI_CELL
+	var pos := Vector2(float(Bal.WORLD_W) - size.x - 10.0, float(Bal.HUD_TOP + Bal.WORLD_H) - size.y - 10.0)
+	if _mini_img == null:
+		_mini_img = Image.create(g.cols, g.rows, false, Image.FORMAT_RGBA8)
+		_mini_tex = ImageTexture.create_from_image(_mini_img)
+	_mini_t -= get_process_delta_time()
+	if _mini_t <= 0.0:
+		_mini_t = 0.3
+		var fog := world.fog_layer
+		for i in g.n:
+			var col := Color(0.0, 0.0, 0.0, 0.0)
+			if fog == null or fog.seen[i] == 1:
+				match g.kind[i]:
+					Grid.ROCK:
+						col = Color(0.36, 0.33, 0.31, 0.95)
+					Grid.WALL, Grid.GATE:
+						col = Color(0.82, 0.82, 0.78, 1.0)
+					Grid.ACID:
+						col = Color(0.3, 0.75, 0.2, 0.95)
+					Grid.WATER:
+						col = Color(0.2, 0.35, 0.5, 0.95)
+					Grid.WEB:
+						col = Color(0.9, 0.9, 0.95, 0.95)
+					_:
+						col = Color(0.62, 0.5, 0.33, 0.85)
+				if fog != null and fog.vis[i] == 0:
+					col = col.darkened(0.35)
+			_mini_img.set_pixel(i % g.cols, i / g.cols, col)
+		_mini_tex.update(_mini_img)
+	draw_rect(Rect2(pos - Vector2(2, 2), size + Vector2(4, 4)), Color(0.05, 0.06, 0.08, 0.8))
+	draw_texture_rect(_mini_tex, Rect2(pos, size), false)
+	var k := MINI_CELL / float(Bal.TILE)
+	draw_rect(Rect2(pos + camera * k, Vector2(Bal.WORLD_W, Bal.WORLD_H) * k), Color(1, 1, 1, 0.75), false, 1.0)
+	if world.generator != null and not world.generator.dead:
+		draw_rect(Rect2(pos + world.generator.position * k - Vector2(3, 3), Vector2(6, 6)), Color("7dff6b"))
+	if world.crystal != null and (world.fog_layer == null or world.fog_layer.seen_at(world.crystal.p)):
+		var cp: Vector2 = pos + world.crystal.p * k
+		draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -4), cp + Vector2(3, 0), cp + Vector2(0, 4), cp + Vector2(-3, 0)]),
+			Color("ff3b5c"))
+	for c in world.commanders:
+		if not c.dead:
+			draw_circle(pos + c.position * k, 2.5, Bal.PLAYER_COLORS[c.pid % Bal.PLAYER_COLORS.size()])
+
+
+## Seta na borda da tela para o objetivo fora de vista: o cristal (até alguém pegar) e depois o reator.
+func _draw_objective_arrow() -> void:
+	var goal := Vector2.INF
+	if world.crystal != null and not world.crystal.carried and not world.crystal.get("placed", false) \
+			and (world.fog_layer == null or world.fog_layer.seen_at(world.crystal.p)):
+		goal = world.crystal.p
+	elif world.generator != null and not world.generator.dead and (world.crystal == null or world.crystal.carried
+			or world.siege_at >= 0.0):
+		goal = world.generator.position
+	elif world.altar != null:
+		goal = world.altar.position
+	if goal == Vector2.INF:
+		return
+	var view := Rect2(camera, Vector2(Bal.WORLD_W, Bal.WORLD_H))
+	if view.grow(-20.0).has_point(goal):
+		return
+	var center := camera + view.size * 0.5
+	var dir := (goal - center).normalized()
+	# ponto na borda da tela (com margem) na direção do objetivo, em coordenadas da tela
+	var half := view.size * 0.5 - Vector2(34, 34)
+	var t := minf(absf(half.x / dir.x) if absf(dir.x) > 0.001 else INF, absf(half.y / dir.y) if absf(dir.y) > 0.001 else INF)
+	var sp := view.size * 0.5 + dir * t + Vector2(0, Bal.HUD_TOP)
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
+	var tip := sp + dir * 14.0
+	var side := dir.orthogonal() * 9.0
+	draw_colored_polygon(PackedVector2Array([tip, sp - dir * 6.0 + side, sp - dir * 6.0 - side]), Color(1.0, 0.79, 0.29, pulse))
+	var dist := roundi(goal.distance_to(center) / float(Bal.TILE))
+	_text(sp - dir * 26.0 + Vector2(-10, 5), "%d" % dist, 12, Color(1.0, 0.85, 0.5, pulse))
 
 
 ## Botão de montar sacos de areia de um jogador deste PC: "Y" se ele tem controle ligado, senão a tecla (R no

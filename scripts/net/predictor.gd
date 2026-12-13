@@ -113,7 +113,7 @@ func render(dt: float) -> void:
 		if pr.kind == "flame":
 			pr.v *= 1.0 - dt * 1.5
 		var p: Vector2 = pr.p
-		if pr.life <= 0.0 or p.x < -16.0 or p.y < -16.0 or p.x > Bal.WORLD_W + 16.0 or p.y > Bal.WORLD_H + 16.0:
+		if pr.life <= 0.0 or p.x < -16.0 or p.y < -16.0 or p.x > world.map_w + 16.0 or p.y > world.map_h + 16.0:
 			continue
 		var kp := g.kind_at(p)
 		if kp == Grid.ROCK or kp == Grid.WEB:

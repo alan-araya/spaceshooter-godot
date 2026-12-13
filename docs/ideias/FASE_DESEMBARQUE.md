@@ -4,7 +4,9 @@
 > Veterano para os insetos, reserva finita, antes do Coração, bandeira que não é retomada). Arte do Codex para
 > arqueira, poleiro, casamata e lancha (`art_src/codex/`, processada por `tools/build_landing_assets.py`). Mudou na implementação: a bandeira é `B` (o `F` já era flor), as chamas
 > contam como bala na cobertura, e sem tropa em campo o comandante renasce tirando do navio. Números finais em
-> `scripts/core/bal.gd` (ARCHER, PERCH, BUNKER, LANDING) e `missions.gd`.
+> `scripts/core/bal.gd` (ARCHER, PERCH, BUNKER, LANDING) e `missions.gd`. Playtest de 2026-12-12: enquanto houver
+> poleiro de pé, chega uma lancha pequena a cada 7–9 s sem gastar o navio (fluxo constante de soldados até a praia
+> ficar limpa).
 >
 > **Proposta original de 2026-12-12.** Pedido do playtest: uma fase de desembarque difícil por
 > padrão. O pelotão chega em massa pelo mar e as aranhas estão em pontos altos, com arqueiras atirando o tempo todo

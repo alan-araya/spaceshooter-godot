@@ -24,6 +24,8 @@ var quality := 2
 var _bloom := 0.0
 var shocks: Array = [] # Dictionary: uv, t, life, power
 var hurt := 0.0
+var camera := Vector2.ZERO # canto de cima da tela, em coordenadas do mundo (mapas maiores que a tela rolam)
+var _shake := Vector2.ZERO
 
 
 func _init() -> void:
@@ -99,6 +101,8 @@ func set_active(on: bool) -> void:
 	_update_glow(on)
 	if not on:
 		content.position = Vector2.ZERO
+		camera = Vector2.ZERO
+		_shake = Vector2.ZERO
 		shocks.clear()
 		hurt = 0.0
 
@@ -131,7 +135,14 @@ func apply(grade: Dictionary, quality_level: int) -> void:
 
 
 func set_shake(offset: Vector2) -> void:
-	content.position = offset
+	_shake = offset
+	content.position = -camera + _shake
+
+
+## Câmera (mapas com rolagem): o mundo inteiro anda dentro do palco; luz, sombra e brilho vão junto.
+func set_camera(p: Vector2) -> void:
+	camera = p
+	content.position = -camera + _shake
 
 
 ## Onda de choque de uma explosão em `world_pos` (até 4 ao mesmo tempo).
@@ -140,7 +151,7 @@ func add_shock(world_pos: Vector2, power: float) -> void:
 		return
 	if shocks.size() >= 4:
 		shocks.pop_front()
-	shocks.append({ uv = world_pos / Vector2(Bal.WORLD_W, Bal.WORLD_H), t = 0.0, life = 0.42, power = clampf(power, 0.4, 1.6) })
+	shocks.append({ uv = (world_pos - camera) / Vector2(Bal.WORLD_W, Bal.WORLD_H), t = 0.0, life = 0.42, power = clampf(power, 0.4, 1.6) })
 
 
 ## Comandante do jogador levou dano: pulso vermelho nas bordas (0..1).

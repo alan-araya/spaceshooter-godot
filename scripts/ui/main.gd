@@ -15,6 +15,7 @@ extends Node
 ##   --screen=play|single|multi|options   abre direto essa tela do menu (screenshot)
 ##   --cave-demo=SEG   aos SEG segundos leva o cristal, o P1, o pelotão e o tanque à extração e monta sacos de areia
 ##   --temple-demo=SEG   aos SEG segundos o P1 pega o cristal com o pelotão dentro do templo (pedras caindo)
+##   --reactor-demo=SEG   aos SEG segundos o cristal vai ao reator (cerco do Cristal do Reator, mapa visto, ninhos limpos)
 ##                     (screenshot das fases de cristal)
 ##   --test [--probe] [--timeline=m3]   testes headless
 ##   --shot=arquivo.png --shot-after=SEG --quit-after-shot   screenshot
@@ -956,6 +957,7 @@ func _start_stress() -> void:
 
 func _end_world() -> void:
 	stage.set_active(false)
+	_cam = Vector2.INF
 	if world != null:
 		world.queue_free()
 		world = null
@@ -1269,6 +1271,21 @@ func _fx_demo() -> void:
 		args.erase("support-demo")
 		world.merit += Bal.SUPPORT.squad.cost + 30
 		world.call_support(world.commanders[0], "squad")
+	if args.has("reactor-demo") and world.time >= float(args["reactor-demo"]) and world.crystal != null \
+			and world.generator != null:
+		args.erase("reactor-demo") # entrega o cristal ao reator (cerco começa) com o mapa todo visto e os ninhos limpos
+		world.seen.fill(1)
+		for n in world.nests.duplicate():
+			if n.kind == "nest":
+				world.kill_enemy(n)
+		var rc: Commander = world.commanders[0]
+		rc.position = world.crystal.p
+		world.crystal.carried = true
+		world.crystal.carrier = rc
+		rc.carrying = true
+		world._on_crystal_taken()
+		rc.position = world.generator.position + Vector2(70, -40)
+		world._deliver_crystal()
 	if args.has("temple-demo") and world.time >= float(args["temple-demo"]) and world.crystal != null:
 		args.erase("temple-demo") # pega o cristal com o P1 e o pelotão dentro do templo (desabamento, screenshot)
 		var tc: Commander = world.commanders[0]
@@ -1342,6 +1359,8 @@ func _process(delta: float) -> void:
 		stage.set_shake(Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake)
 	else:
 		stage.set_shake(Vector2.ZERO)
+	if world != null and screen in [Screen.PLAYING, Screen.PAUSED, Screen.RESULT, Screen.AUDIO]:
+		_update_camera(delta)
 	if _shot_timer >= 0.0:
 		_shot_timer -= delta
 		if _shot_timer < 0.0:
@@ -1358,6 +1377,40 @@ func _process(delta: float) -> void:
 		if _log_t >= 2.0:
 			_log_t = 0.0
 			_net_log()
+
+
+## Câmera dos mapas maiores que a tela: segue o centro dos comandantes deste PC (em rede, o próprio), presa às
+## bordas do mapa. No co-op local, a tela é uma só: quem tenta sair dela fica preso na borda (world.leash).
+var _cam := Vector2.INF
+
+
+func _update_camera(delta: float) -> void:
+	var view := Vector2(Bal.WORLD_W, Bal.WORLD_H)
+	var mapsz := Vector2(world.map_w, world.map_h)
+	if mapsz.x <= view.x and mapsz.y <= view.y:
+		_cam = Vector2.INF
+		world.leash = Rect2()
+		stage.set_camera(Vector2.ZERO)
+		if hud != null:
+			hud.camera = Vector2.ZERO
+		return
+	var sum := Vector2.ZERO
+	var n := 0
+	for c in world.commanders:
+		if c.dead or c.disconnected or (Net.is_online() and c.pid != Net.my_pid):
+			continue
+		sum += c.position
+		n += 1
+	var center := sum / n if n > 0 else (world.lz if _cam == Vector2.INF else _cam + view * 0.5)
+	var target := (center - view * 0.5).clamp(Vector2.ZERO, mapsz - view)
+	_cam = target if _cam == Vector2.INF else _cam.lerp(target, 1.0 - exp(-delta * 6.0))
+	var cam := _cam.round()
+	stage.set_camera(cam)
+	if hud != null:
+		hud.camera = cam
+	# trava do co-op local: todos os comandantes deste PC ficam dentro da tela (um pouco para dentro da borda)
+	var local_many := not Net.is_online() and world.commanders.size() > 1
+	world.leash = Rect2(cam + Vector2(28, 28), view - Vector2(56, 56)) if local_many else Rect2()
 
 
 func _net_log() -> void:

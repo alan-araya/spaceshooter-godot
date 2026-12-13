@@ -151,6 +151,8 @@ func _apply(s0: Dictionary, s1: Dictionary, a: float, since: float, dt: float) -
 	w.replica_objective = s0.objective
 	w.stats = s0.stats.duplicate()
 	w.reserve = s0.reserve
+	w.reactor_t = s0.reactor
+	w.siege_at = 0.0 if w.reactor_t >= 0.0 else -1.0
 	if w.tutorial != null and s0.has("tut"):
 		var tu: Dictionary = s0.tut
 		w.tutorial.step = tu.step

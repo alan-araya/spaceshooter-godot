@@ -77,6 +77,7 @@ static func encode(w: World, acks: Dictionary = {}) -> PackedByteArray:
 		if tut.target != Vector2.INF:
 			_put_pos(b, tut.target)
 	b.put_16(clampi(w.reserve, -1, 32767)) # desembarque: soldados no navio (-1 = sem lanchas)
+	b.put_16(clampi(roundi(w.reactor_t * 10.0), -10, 32767)) # cerco do reator: contagem em décimos (-1 = não começou)
 
 	# comandantes
 	b.put_u8(w.commanders.size())
@@ -288,6 +289,7 @@ static func decode(bytes: PackedByteArray) -> Dictionary:
 		tu.target = _get_pos(b) if tf & 4 else Vector2.INF
 		s.tut = tu
 	s.reserve = b.get_16()
+	s.reactor = b.get_16() / 10.0
 
 	var cmds: Array = []
 	for i in b.get_u8():

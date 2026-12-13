@@ -140,6 +140,10 @@ const BUNKER := { hp = 400.0, radius = 40.0, armor = 0.9 }
 ## Pressão da praia: as hordas × (low + (high − low) × poleiros vivos / poleiros do mapa).
 const LANDING := { boat_speed = 130.0, beach_x = 54.0, drop_time = 1.0, beach_low = 0.5, beach_high = 1.3 }
 
+## Névoa dos mapas com rolagem (settings.fog): raio de visão em casas por tipo de humano, de quanto em quanto
+## tempo a visão é refeita e o quanto a casa já vista (fora da vista) fica escura (0 = clara, 1 = preta).
+const FOG := { commander = 10, robot = 8, soldier = 6, every = 0.15, seen_alpha = 0.55 }
+
 const TANK := {
 	follow_dist = 64.0, # distância que mantém do comandante em Seguir
 	leash = 260.0, # em Normal/Defender, persegue alvos só até esta distância da âncora

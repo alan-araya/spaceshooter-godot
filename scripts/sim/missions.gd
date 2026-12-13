@@ -25,6 +25,9 @@ extends RefCounted
 ##   | retrieve (matar o coração 'H' ou pegar o cristal do altar 'K' e levá-lo até 'E')
 ##   | escort (levar o gerador 'G' pela estrada ':' até 'E'; Bal.CONVOY. Barricadas '=' na estrada seguram o comboio)
 ##   | demolish (derrubar a casamata 'Q'; só explosivos ferem de verdade: Bal.BUNKER.armor)
+##   | reactor (pegar o cristal 'K', levá-lo ao reator 'G' e segurar a base até a contagem `time` acabar)
+## settings.fog / reveal [x0, y0, x1, y1]: névoa nos mapas com rolagem (o mapa pode ser maior que 40×20); ninho em casa
+##   nunca vista dorme. settings.hordes.siege: hordas do cerco do reator (spot_share pode ser por dificuldade).
 ## settings.landings / beach_pressure / bug_difficulty: desembarque (World._update_landings, _beach_k; Bal.LANDING).
 ## A ordem de LIST é a ordem da campanha; o progresso salvo usa o id (Game.completed), não o índice.
 ## settings.bloom_rate: multiplica a velocidade de abertura das flores (0.5 = abrem na metade do ritmo).
@@ -431,7 +434,10 @@ const LIST := [
 			bug_difficulty = "dificil", # difícil por padrão: insetos sempre no Veterano; a escolhida só muda o apoio
 			beach_pressure = true, # hordas ×1,5 com os 6 poleiros de pé, ×0,5 sem nenhum (Bal.LANDING)
 			# lanchas por dificuldade escolhida: o grosso do desembarque, reforço periódico da reserva e o tanque
+			# playtest de 2026-12-12: fluxo de reforço mais constante enquanto houver poleiro de pé (lancha pequena a cada
+			# poucos segundos, sem gastar o navio); com os poleiros no chão, o reforço passa a sair da reserva do navio
 			landings = { first = { facil = 10, normal = 8, dificil = 6 },
+				beach_interval = { facil = 7.0, normal = 8.0, dificil = 9.0 }, beach_size = 3,
 				interval = { facil = 16.0, normal = 20.0, dificil = 24.0 }, size = { facil = 4, normal = 4, dificil = 3 },
 				reserve = { facil = 48, normal = 40, dificil = 32 },
 				tank_every = { facil = 55.0, normal = 70.0, dificil = 85.0 } },
@@ -461,6 +467,79 @@ const LIST := [
 			"oo........=w....P####.N........###.....#",
 			"oo..............#####..........###.....#",
 			"oo..............########################",
+		],
+	},
+	{
+		# O CRISTAL DO REATOR (docs/ideias/FASE_G_CRISTAL_DO_REATOR.md): o primeiro mapa maior que a tela (80×40, a
+		# câmera rola). Base em 3 anéis de muro com portões de 2 casas na primeira tela; o reator 'G' no canto de baixo
+		# à esquerda; o cristal 'K' no canto oposto. Entregar o cristal ao reator liga a contagem de 2 min do cerco.
+		id = "mg", name = "MG_NAME", theme = "desert", ambience = "afternoon",
+		briefing = [
+			"MG_BRIEF_1",
+			"MG_BRIEF_2",
+			"MG_BRIEF_3",
+			"MG_BRIEF_4",
+			"MG_BRIEF_5",
+		],
+		objective = { type = "reactor", text = "MG_OBJ", time = 120.0 },
+		settings = { fog = true, reveal = [1, 20, 27, 38], # névoa: só a base começa revelada; ninho no escuro dorme
+			max_flowers = 2, ambush = false, pickup_interval = 1.4, nest_rate = 0.8, sandbags = true, troops_bonus = 4,
+			webs_regrow = 60.0,
+			# a busca: leve, pelas tocas das bordas (norte, leste e sul), enquanto houver ninho
+			hordes = { start = 40.0, interval = 14.0, min_interval = 5.0, size_min = 3, size_max = 5, edges = "nes",
+				growth = 0.1, mother_chance = 0.03,
+				# a volta com o cristal: o alarme
+				after_crystal = { start = 0.0, interval = 6.0, min_interval = 2.5, size_min = 3, size_max = 6, groups = 2,
+					edges = "nes", growth = 0.2, mother_chance = 0.05 },
+				# o cerco do reator (2 min): o ritmo do Bastião, mais tocas coladas na muralha (no Veterano, a maioria)
+				siege = { start = 0.0, interval = 2.6, min_interval = 1.1, size_min = 3, size_max = 6, groups = 3,
+					edges = "nes", growth = 0.45, mother_chance = 0.08,
+					spots = [[30, 24], [30, 36], [20, 20], [8, 20], [31, 30]], spot_share = { facil = 0.25, normal = 0.4, dificil = 0.75 },
+					mothers = { start = 0.0, interval = 22.0, after = 22.0, edges = "nes", escort = 4,
+						spots = [[30, 24], [30, 36], [20, 20], [8, 20], [31, 30]], spot_share = { facil = 0.2, normal = 0.4, dificil = 0.8 } } } },
+			# alvo (sonda --probe-siege=mg): no Recruta e no Soldado as hordas tomam ~90% da base até o fim da contagem
+			pressure = { facil = 1.2, normal = 1.05, dificil = 1.25 }, reactor_hp = 300.0 },
+		map = [
+			"##############################...###########################...#################",
+			"#.....................................####.....................................#",
+			"#...fFff....................3.........####........................##...........#",
+			"#...ffff......................##......####.......^................##..D........#",
+			"#....................^........##......####......###...............##......K....#",
+			"#...................####......##......####......###...............##...........#",
+			"#.........N.........####......##......####........................##...........#",
+			"#...................####......##.......................N..........##w..........#",
+			"#.....................................w.............................w.......D..#",
+			"#.......................~~~...........w.............................w..D........",
+			"#.......................~~~................................^....................",
+			"#.....................................####................####..........www.....",
+			"#.......###...........................####..2.............####.................#",
+			"#.......###................N..........####..........................N..........#",
+			"#.....................................####.....................................#",
+			"#.....................................####....................5................#",
+			"#.....................................####.....................................#",
+			"#.....................................####.....................................#",
+			"############....##############################....####################....######",
+			"############....##############################....####################....######",
+			"#...................................................###...4....................#",
+			"#...................................................###........................#",
+			"#===========++=============.........................###......^............##...#",
+			"#.........................=...................###...###.....###...........##...#",
+			"#..6...........T..........=.....^.............###...###.....###...........##...#",
+			"#.....................T...=....###..................###...................##...#",
+			"#...................s.....=....###..................###.........N..............#",
+			"#=====++============....s.=....###..............................................",
+			"#..................=......=...........................w.........................",
+			"#...T..............=s..R..=...........................w.........................",
+			"#...............T..=......+.........N....^............................fFff..6..#",
+			"#................s.=..C...+.............###.....................###...ffff.....#",
+			"#=======++==.......=......=.............###.........###.~~~~....###............#",
+			"#..........=..1....=.s..s.=.............###.........###.~~~~....###............#",
+			"#......T...=.......+......=.............###.........###.~~~~...................#",
+			"#..........=.......+......=.........................###.................N......#",
+			"#...G......+.......=...T..=.......6..........N......###........................#",
+			"#..........+..T....=......=.........................###........................#",
+			"#..........=.......=......=.........................###........................#",
+			"############################################...###################...###########",
 		],
 	},
 	{
@@ -552,13 +631,15 @@ static func validate(m: Dictionary) -> Array:
 		errors.append("%s: ambience desconhecido '%s'" % [m.id, amb])
 	var allowed := ".,:_fx#^~=+CsbMNHFSGET123456wDRKoPQBA"
 	var map: Array = m.map
-	if map.size() != Bal.ROWS:
-		errors.append("%s: %d linhas (esperado %d)" % [m.id, map.size(), Bal.ROWS])
+	# o mapa pode ser maior que uma tela (rolagem), nunca menor; todas as linhas do mesmo tamanho
+	var cols0: int = String(map[0]).length() if not map.is_empty() else 0
+	if map.size() < Bal.ROWS or cols0 < Bal.COLS:
+		errors.append("%s: mapa %d×%d menor que uma tela (%d×%d)" % [m.id, cols0, map.size(), Bal.COLS, Bal.ROWS])
 	var joined := ""
 	for y in map.size():
 		var row: String = map[y]
-		if row.length() != Bal.COLS:
-			errors.append("%s: linha %d tem %d colunas (esperado %d)" % [m.id, y, row.length(), Bal.COLS])
+		if row.length() != cols0:
+			errors.append("%s: linha %d tem %d colunas (esperado %d)" % [m.id, y, row.length(), cols0])
 		for ch in row:
 			if allowed.find(ch) < 0:
 				errors.append("%s: caractere inválido '%s' na linha %d" % [m.id, ch, y])
@@ -581,6 +662,8 @@ static func validate(m: Dictionary) -> Array:
 			errors.append("%s: estrada ':' não liga 'G' a 'E'" % m.id)
 	if t == "retrieve" and (joined.count("H") + joined.count("K") != 1 or joined.count("E") != 1):
 		errors.append("%s: objetivo 'retrieve' precisa de 1 'E' e exatamente 1 'H' ou 1 'K'" % m.id)
+	if t == "reactor" and (joined.count("K") != 1 or joined.count("G") != 1):
+		errors.append("%s: objetivo 'reactor' precisa de 1 cristal 'K' e 1 reator 'G'" % m.id)
 	if t == "demolish" and joined.count("Q") == 0:
 		errors.append("%s: objetivo 'demolish' sem casamata 'Q'" % m.id)
 	if joined.count("R") > 1:

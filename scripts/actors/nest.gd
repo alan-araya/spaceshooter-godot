@@ -36,6 +36,8 @@ func tick(dt: float) -> void:
 	if flash > 0.0:
 		flash -= dt
 	pulse += dt
+	if world.fog_on and not world.cell_seen(position):
+		return # zona dormindo: ninho que ninguém viu ainda não solta inseto
 	if kind == "perch":
 		_tick_perch(dt)
 		return

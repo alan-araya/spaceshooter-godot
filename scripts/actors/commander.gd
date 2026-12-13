@@ -65,7 +65,14 @@ func tick(dt: float) -> void:
 
 	# movimento em 8 direções
 	moving = in_move.length() > 0.2
+	var before := position
 	face = step_move(world, self, face, in_move, in_strafe, carrying, r, dt)
+	if world.leash.has_area(): # co-op local num mapa com rolagem: não sai da tela compartilhada
+		var L := world.leash # (só barra o passo PARA FORA; quem já está fora, ao renascer, pode voltar)
+		if (position.x < L.position.x and position.x < before.x) or (position.x > L.end.x and position.x > before.x):
+			position.x = before.x
+		if (position.y < L.position.y and position.y < before.y) or (position.y > L.end.y and position.y > before.y):
+			position.y = before.y
 	if moving:
 		walk_t += dt * 7.0
 	_update_trail()
@@ -119,8 +126,8 @@ func tick(dt: float) -> void:
 		grenade_cd = Bal.GRENADE.cooldown
 		grenades -= 1
 		var dest := position + Vector2(cos(face), sin(face)) * Bal.GRENADE.throw_dist
-		dest.x = clampf(dest.x, 8.0, Bal.WORLD_W - 8.0)
-		dest.y = clampf(dest.y, 8.0, Bal.WORLD_H - 8.0)
+		dest.x = clampf(dest.x, 8.0, world.map_w - 8.0)
+		dest.y = clampf(dest.y, 8.0, world.map_h - 8.0)
 		world.projectiles.throw_grenade(position + Vector2(0, -14), dest, Bal.GRENADE.flight_time, false)
 		world.sfx("throw", position.x)
 

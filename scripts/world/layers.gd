@@ -313,6 +313,16 @@ func _draw_overlay() -> void:
 		var txt_x := "%d" % ceili(world.extract_left)
 		draw_string_outline(font, world.extraction + Vector2(-8, -40), txt_x, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 3, Color(0, 0, 0, 0.8))
 		draw_string(font, world.extraction + Vector2(-8, -40), txt_x, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("9fe8ff"))
+	# reator carregando (objetivo `reactor`): anel com a contagem do cerco
+	if world.siege_at >= 0.0 and world.generator != null and not world.generator.dead:
+		var gpos: Vector2 = world.generator.position
+		var total: float = maxf(float(world.mission.objective.get("time", 120.0)), 0.01)
+		var kr: float = 1.0 - world.reactor_t / total
+		draw_arc(gpos, 54.0, 0.0, TAU, 64, Color(0.5, 1.0, 0.45, 0.25), 2.0)
+		draw_arc(gpos, 54.0, -PI / 2.0, -PI / 2.0 + TAU * kr, 64, Color("7dff6b"), 3.0)
+		var tr := "%d" % ceili(world.reactor_t)
+		draw_string_outline(font, gpos + Vector2(-10, -62), tr, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 3, Color(0, 0, 0, 0.8))
+		draw_string(font, gpos + Vector2(-10, -62), tr, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("7dff6b"))
 	# cristal (no altar, o sprite do altar já o mostra: só um anel pulsando para achar)
 	if world.altar != null and world.altar.altar_full():
 		var ap: Vector2 = world.altar.position

@@ -204,8 +204,8 @@ func _formation_point(cmd: Commander) -> Vector2:
 	var back: float = S.follow_back + row * S.follow_row
 	var lat: float = (col - 1.5) * S.follow_spread + (row % 2) * S.follow_spread * 0.5
 	var p := cmd.position - fwd * back + right * lat
-	p.x = clampf(p.x, 12.0, Bal.WORLD_W - 12.0)
-	p.y = clampf(p.y, 12.0, Bal.WORLD_H - 12.0)
+	p.x = clampf(p.x, 12.0, world.map_w - 12.0)
+	p.y = clampf(p.y, 12.0, world.map_h - 12.0)
 	if world.grid.line_clear_thick(cmd.position, p, r, Grid.MODE_HUMAN):
 		return p
 	var tb: float = S.follow_back + slot * S.follow_file

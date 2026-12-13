@@ -8,8 +8,10 @@ O plano (docs/ideias/*.md) traz dois blocos de código:
              da fase também valem: o mar, P poleiro, Q casamata, B bandeira, A arqueira);
 - ```planta: JSON com titulo, subtitulo, tema, saida (nome do .png em docs/ideias/img/), pontos
              [[col, lin, texto, [dx, dy]]], notas [[cor, texto]], hordas ("nsew"), setas [[col, lin, "n|s|e|w"]],
-             zonas [[c0, l0, c1, l1, cor, rótulo, (direita)]] e rotas [[[col, lin], ...]].
+             zonas [[c0, l0, c1, l1, cor, rótulo, (direita)]], rotas [[[col, lin], ...]] e, em mapas com
+             rolagem, telas [[col, lin, rótulo]] (enquadramento da câmera, 40×20 casas, tracejado).
              Cores: azul, vermelho, verde, roxo, ambar, cinza.
+             O mapa pode ter qualquer tamanho (rolagem): a imagem encolhe para caber.
 Lê os sprites de assets/sprites (só leitura). Base: docs/ideias/img/render_plans_2.py (fases D e E)."""
 import json
 import math
@@ -25,10 +27,28 @@ SPR = ROOT / "assets" / "sprites"
 OUT = ROOT / "docs" / "ideias" / "img"
 OUT.mkdir(parents=True, exist_ok=True)
 
+def _map_rows(md: Path):
+    """Linhas do primeiro bloco ```mapa do plano (o tamanho do mapa sai dele)."""
+    cur = None
+    for line in md.read_text(encoding="utf-8").split("\n"):
+        st = line.strip()
+        if st.startswith("```"):
+            if cur is None and st[3:].strip() == "mapa":
+                cur = []
+            elif cur is not None:
+                return [r.rstrip() for r in cur if r.strip()]
+        elif cur is not None:
+            cur.append(line)
+    return []
+
+
+_M0 = _map_rows(PLAN)
 T = 32                    # tile do jogo
-S = 1.5                   # escala da imagem
-TS = int(T * S)           # tile na imagem (48)
-COLS, ROWS = 40, 20
+COLS, ROWS = (len(_M0[0]), len(_M0)) if _M0 else (40, 20)
+# escala: a tela clássica (40×20) sai com 48 px por casa; mapas maiores (com rolagem) encolhem para caber
+S = min(1.5, 2400.0 / (COLS * T), 1500.0 / (ROWS * T))
+TS = int(T * S)           # tile na imagem (48 na tela clássica)
+S = TS / T
 MW, MH = COLS * TS, ROWS * TS
 PAD_L, PAD_T = 44, 120    # coordenadas à esquerda; título + régua no topo
 PANEL = 560               # painel lateral de rótulos
@@ -525,10 +545,11 @@ def grid_and_rulers(img):
         d.line((PAD_L, Y, PAD_L + MW, Y), fill=(0, 0, 0, 40 if y % 5 else 90), width=1)
     img.alpha_composite(ov)
     d = ImageDraw.Draw(img)
-    for x in range(COLS):
+    step = 1 if TS >= 30 else 5  # mapa grande: régua de 5 em 5
+    for x in range(0, COLS, step):
         d.text((PAD_L + x * TS + TS // 2, PAD_T - 14), str(x), font=F_COORD,
                fill=INK if x % 5 == 0 else MUTED, anchor="mm")
-    for y in range(ROWS):
+    for y in range(0, ROWS, step):
         d.text((PAD_L - 10, PAD_T + y * TS + TS // 2), str(y), font=F_COORD,
                fill=INK if y % 5 == 0 else MUTED, anchor="rm")
 
@@ -649,7 +670,28 @@ def legend(img, m):
 CUR_THEME = "desert"
 
 
-def render(m, theme, title, subtitle, notes, extra, edges, out, routes=(), zones=(), arrows=()):
+def screens(img, telas, w=40, h=20):
+    """Enquadramentos da câmera (mapas com rolagem): retângulo tracejado de w×h casas com rótulo no canto."""
+    ov = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    col = (255, 255, 255, 210)
+    for x, y, label in telas:
+        x0, y0 = PAD_L + x * TS, PAD_T + y * TS
+        x1, y1 = x0 + w * TS - 1, y0 + h * TS - 1
+        for (a, b) in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+            L = math.dist(a, b)
+            n = max(1, int(L // 14))
+            for k in range(0, n, 2):
+                t0, t1 = k / n, min(1.0, (k + 1) / n)
+                d.line(((a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0),
+                        (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)), fill=col, width=3)
+        tw = d.textlength(label, font=F_SMALL)
+        d.rounded_rectangle((x0 + 6, y0 + 6, x0 + 18 + tw, y0 + 32), radius=6, fill=(20, 22, 28, 220))
+        d.text((x0 + 12, y0 + 19), label, font=F_SMALL, fill=col, anchor="lm")
+    img.alpha_composite(ov)
+
+
+def render(m, theme, title, subtitle, notes, extra, edges, out, routes=(), zones=(), arrows=(), telas=()):
     global CUR_THEME
     CUR_THEME = theme
     img = Image.new("RGBA", (W, H), BG + (255,))
@@ -658,6 +700,8 @@ def render(m, theme, title, subtitle, notes, extra, edges, out, routes=(), zones
     draw_structures(img, m)
     for z in zones:
         zone(img, *z)
+    if telas:
+        screens(img, telas)
     for r in routes:
         route(img, r)
     wake_rings(img, m)
@@ -669,7 +713,11 @@ def render(m, theme, title, subtitle, notes, extra, edges, out, routes=(), zones
     tags(img, notes)
     d = ImageDraw.Draw(img)
     d.text((PAD_L, 18), title, font=F_TITLE, fill=INK)
-    d.text((PAD_L + d.textlength(title, font=F_TITLE) + 24, 38), subtitle, font=F_SUB, fill=MUTED)
+    sx = PAD_L + d.textlength(title, font=F_TITLE) + 24
+    if sx + d.textlength(subtitle, font=F_SUB) > W - 20:  # imagem estreita (mapa vertical): subtítulo embaixo
+        d.text((PAD_L, 72), subtitle, font=F_SUB, fill=MUTED)
+    else:
+        d.text((sx, 38), subtitle, font=F_SUB, fill=MUTED)
     d.rectangle((PAD_L - 2, PAD_T - 2, PAD_L + MW + 1, PAD_T + MH + 1), outline=(90, 96, 110), width=2)
     panel(img, "PONTOS IMPORTANTES", notes, extra)
     legend(img, m)
@@ -705,7 +753,7 @@ def main():
     specs = read_block(PLAN, "planta")
     assert maps and specs, "o plano precisa de um bloco ```mapa e um bloco ```planta"
     m = [ln.rstrip() for ln in maps[0] if ln.strip()]
-    assert len(m) == ROWS and all(len(r) == COLS for r in m), "mapa precisa de %d linhas de %d" % (ROWS, COLS)
+    assert len(m) == ROWS and all(len(r) == COLS for r in m), "todas as linhas do mapa precisam ter %d casas" % COLS
     sp = json.loads("\n".join(specs[0]))
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else OUT / sp["saida"]
     notes = [(int(x), int(y), str(t), tuple(off)) for x, y, t, off in sp.get("pontos", [])]
@@ -716,7 +764,7 @@ def main():
     routes = [[tuple(p) for p in r] for r in sp.get("rotas", [])]
     arrows = [tuple(a) for a in sp.get("setas", [])]
     render(m, sp.get("tema", "desert"), sp["titulo"], sp.get("subtitulo", ""), notes, extra, sp.get("hordas", ""),
-           out, routes=routes, zones=zones, arrows=arrows)
+           out, routes=routes, zones=zones, arrows=arrows, telas=[tuple(t) for t in sp.get("telas", [])])
 
 
 main()
