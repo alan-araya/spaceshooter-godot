@@ -12,7 +12,8 @@ extends Node
 ##   --hurt-demo=SEG   aos SEG segundos dispara o aviso de dano na tela
 ##   --support-demo=SEG   aos SEG segundos dá mérito e chama um esquadrão (screenshot da barra de apoio)
 ##   --select   abre direto a seleção de missões (com --unlockall, todas liberadas)
-##   --no-intro   pula o vídeo de abertura · --mission=N --autostart --intro   começa pelo vídeo da missão (se houver)
+##   --no-intro   pula o splash do estúdio · --mission=N --autostart --intro   começa pelo vídeo da missão (se houver)
+##   --credits[=watch]   abre direto a tela CRÉDITOS (o filme de abertura só toca lá; =watch já começa o filme)
 ##   --screen=play|single|multi|options   abre direto essa tela do menu (screenshot)
 ##   --cave-demo=SEG   aos SEG segundos leva o cristal, o P1, o pelotão e o tanque à extração e monta sacos de areia
 ##   --temple-demo=SEG   aos SEG segundos o P1 pega o cristal com o pelotão dentro do templo (pedras caindo)
@@ -35,9 +36,19 @@ extends Node
 ##     mostra a pergunta de primeira vez
 ##   --net-join-code=CÓDIGO   entra numa sala online · --net-relay força o relay TURN (teste) · --net-menu abre a tela de rede
 
-enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, AUDIO, PLAY, SINGLE, MULTI, OPTIONS, INTRO }
+enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, AUDIO, PLAY, SINGLE, MULTI, OPTIONS, INTRO,
+	CREDITS }
 ## Missões com vídeo de "carregamento" (assets/video/intro_<id>.ogv): a primeira e as mais complexas.
 const MISSION_INTROS := ["m1", "me", "mf", "mg"]
+## CRÉDITOS: autor, estúdio e links (nomes próprios e endereços, não frases: ficam fora do strings.csv).
+const CREDITS_AUTHOR := "Alan Araya"
+const CREDITS_STUDIO_NAME := "Capturados Team"
+const CREDITS_LINKS := [
+	["capturados.dev", "https://capturados.dev/"],
+	["GitHub · alan-araya", "https://github.com/alan-araya"],
+	["LinkedIn · alanmaraya", "https://www.linkedin.com/in/alanmaraya/"],
+	["X · @alanm_araya", "https://x.com/alanm_araya"],
+]
 
 const STEP := 1.0 / 60.0
 
@@ -163,6 +174,11 @@ func _ready() -> void:
 	if args.has("tutorial-offer"):
 		show_tutorial_offer()
 		return
+	if args.has("credits"): # screenshot da tela CRÉDITOS (--credits=watch já começa o filme de abertura)
+		show_credits()
+		if args.credits == "watch":
+			_watch_opening()
+		return
 	if args.has("mission"):
 		if args.has("autostart") and args.has("intro"):
 			_start_with_intro() # (o vídeo de carregamento da missão, como ao clicar COMEÇAR)
@@ -176,15 +192,29 @@ func _ready() -> void:
 			show_tutorial_offer()
 		else:
 			show_menu()
-	if _intro_allowed() and IntroPlayer.has_video("game"): # abertura do jogo (10 s, pula com qualquer tecla)
-		_play_intro("game", first)
+	if _intro_allowed(): # splash do estúdio (3 s, pula com qualquer tecla); o filme de abertura fica em CRÉDITOS
+		_play_splash(first)
 	else:
 		first.call()
 
 
-## Vídeos só no jogo de verdade: nunca sem janela (testes) nem com -- --no-intro.
+## Splash e vídeos automáticos só no jogo de verdade: nunca sem janela (testes) nem com -- --no-intro.
 func _intro_allowed() -> bool:
 	return DisplayServer.get_name() != "headless" and not args.has("no-intro")
+
+
+## Splash do estúdio por cima de tudo; chama `then` quando some (ou quando o jogador pula).
+func _play_splash(then: Callable) -> void:
+	screen = Screen.INTRO
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	add_child(layer)
+	var sp := Splash.new()
+	layer.add_child(sp)
+	sp.setup()
+	sp.finished.connect(func() -> void:
+		layer.queue_free()
+		then.call())
 
 
 ## Toca um vídeo de intro por cima de tudo e chama `then` no fim (ou quando o jogador pula).
@@ -322,11 +352,12 @@ func show_menu() -> void:
 	box.add_child(play)
 	box.add_child(UiKit.button(L.t("MENU_OPTIONS"), show_options, 420))
 	box.add_child(UiKit.button(L.t("MENU_MANUAL"), show_manual.bind(_menu_focus.bind(2), L.t("MANUAL_BACK_TO_MENU")), 420))
+	box.add_child(UiKit.button(L.t("MENU_CREDITS"), show_credits, 420))
 	box.add_child(UiKit.button(L.t("MENU_QUIT"), func(): get_tree().quit(), 420))
 	play.grab_focus.call_deferred()
 
 
-## Volta ao menu principal com o foco no botão `i` (0 = JOGAR, 1 = OPÇÕES, 2 = MANUAL).
+## Volta ao menu principal com o foco no botão `i` (0 = JOGAR, 1 = OPÇÕES, 2 = MANUAL, 3 = CRÉDITOS).
 func _menu_focus(i: int) -> void:
 	show_menu()
 	_focus_index(i)
@@ -491,6 +522,40 @@ func show_options() -> void:
 	box.add_child(UiKit.button(L.t("MENU_LANGUAGE", {name = Game.LANGUAGE_NAMES[Game.language]}), cycle_lang, 520))
 	box.add_child(UiKit.button(L.t("BACK"), _menu_focus.bind(1), 520))
 	gfx.grab_focus.call_deferred()
+
+
+## CRÉDITOS: logo, autor e estúdio, links (abrem no navegador) e o filme de abertura, que só toca daqui.
+func show_credits() -> void:
+	screen = Screen.CREDITS
+	Sfx.play("ui_ok")
+	var box := _panel(_menu_screen(L.t("MENU_CREDITS"), false), 660) # (painel escuro: o fundo do título é carregado)
+	if ResourceLoader.exists(Splash.LOGO):
+		box.add_child(Splash.logo_rect(140))
+	box.add_child(UiKit.label(L.t("CREDITS_MADE_BY"), 16, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UiKit.label(CREDITS_AUTHOR, 30, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UiKit.label(L.t("CREDITS_STUDIO", {name = CREDITS_STUDIO_NAME}), 18, UiKit.AMBER,
+		HORIZONTAL_ALIGNMENT_CENTER))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for link in CREDITS_LINKS:
+		grid.add_child(UiKit.button(String(link[0]), OS.shell_open.bind(String(link[1])), 315))
+	box.add_child(grid)
+	var watch := UiKit.button(L.t("CREDITS_WATCH_INTRO"), _watch_opening, 630)
+	watch.disabled = not IntroPlayer.has_video("game")
+	box.add_child(watch)
+	box.add_child(UiKit.button(L.t("BACK"), _menu_focus.bind(3), 630))
+	box.add_child(UiKit.label(L.t("CREDITS_GODOT"), 13, UiKit.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	watch.grab_focus.call_deferred()
+
+
+## O filme de abertura (assets/video/intro_game.ogv), tocado de CRÉDITOS; no fim (ou ao pular) volta para lá.
+func _watch_opening() -> void:
+	if not IntroPlayer.has_video("game"):
+		return
+	get_viewport().gui_release_focus() # (o Enter que abriu o vídeo não aperta o botão de novo por baixo dele)
+	_play_intro("game", show_credits)
 
 
 func _focus_index(i: int) -> void:
@@ -1393,7 +1458,7 @@ func _watch_damage() -> void:
 
 func _process(delta: float) -> void:
 	# música só nas telas de menu (fora da partida, da pausa e do resultado)
-	Sfx.set_music(screen in [Screen.MENU, Screen.SELECT, Screen.BRIEFING, Screen.NET_MENU, Screen.LOBBY]
+	Sfx.set_music(screen in [Screen.MENU, Screen.SELECT, Screen.BRIEFING, Screen.NET_MENU, Screen.LOBBY, Screen.CREDITS]
 		or (screen == Screen.AUDIO and world == null))
 	if replica != null and world != null and screen in [Screen.PLAYING, Screen.RESULT]:
 		replica.render(delta)
@@ -1499,6 +1564,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		match screen:
 			Screen.PLAY, Screen.OPTIONS:
 				_menu_focus(0 if screen == Screen.PLAY else 1)
+			Screen.CREDITS:
+				_menu_focus(3)
 			Screen.SINGLE, Screen.MULTI:
 				_play_focus(0 if screen == Screen.SINGLE else 1)
 			Screen.SELECT:

@@ -14,7 +14,7 @@ python -I tools/build_cave_assets.py
 ```
 
 ```powershell
-& "D:\Godot Global\Godot_v4.8-beta3\Godot_v4.8-beta3_win64_console.exe" --headless --path . --import
+& "D:\Godot Global\Godot_4.8_Engine\Godot_v4.8-stable_win64_console.exe" --headless --path . --import
 ```
 
 `tools/build_cave_assets.py web sandbags ...` gera só os assets pedidos. O script reaproveita por import as funções de

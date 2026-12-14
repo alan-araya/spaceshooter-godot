@@ -1,0 +1,17 @@
+{
+ "endpoint": "minimax/h3-max/reference-to-video",
+ "request_id": "01a27088-9dc1-78c0-b615-8586898ca7c1",
+ "seed": 1874051874,
+ "params": {
+  "duration": 15.0,
+  "resolution": "1080P",
+  "aspect_ratio": "16:9",
+  "prompt_expansion_mode": "disabled"
+ },
+ "images": [
+  "ref_1_soldier.png",
+  "ref_4_dropship.png",
+  "ref_2_spider.png"
+ ],
+ "video_url": "https://v3b.fal.media/files/b/0ab64921/lSNJNUL9Z-o3PZB6GVXBI_minimax-h3.mp4"
+}

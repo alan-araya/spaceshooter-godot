@@ -45,7 +45,7 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 - Assets das fases de cristal (sentinela, altar, cristais, teia, sacos de areia, chão/rocha da caverna e do templo):
   `python -I tools/build_cave_assets.py [nomes]` (guia em `docs/ideias/ASSETS_FASES_D_E.md`). Desembarque (lancha,
   arqueira, poleiro e casamata do Codex em `art_src/codex/`; bandeira por código): `python -I tools/build_landing_assets.py`.
-- Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar]`
+- Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar|studio_logo]`
   (`support_bar`: ícones da barra de apoio; a redução final para 64 px é no PhotoCraft, veja a docstring)
   (`icon` gera `icon.png` e `icon.ico` na raiz).
 - Build de Windows (.exe com o jogo embutido + DLL do WebRTC ao lado; tela cheia, ícone): `bash tools/build_windows.sh <pasta> [commit]`. Usa o preset
@@ -60,8 +60,10 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
   nunca os quadros pintados como keyframes; as missões são desenho animado de 10 s a partir dos quadros):
   `FAL_KEY=... python -I tools/fal_video.py art_src/intros/<nome>` (a chave só pela variável, nunca em arquivo), depois
   `python -I tools/build_intro_video.py <nome>` (SoundCraft normaliza, Movie Maker do Godot grava o .ogv; o Theora do
-  ffmpeg 8.1 sai corrompido) → `assets/video/intro_<nome>.ogv`. `-- --no-intro` pula a abertura;
-  `-- --mission=1 --autostart --intro` começa pelo vídeo da missão.
+  ffmpeg 8.1 sai corrompido) → `assets/video/intro_<nome>.ogv`. `-- --mission=1 --autostart --intro` começa pelo
+  vídeo da missão. A abertura (`intro_game.ogv`, MiniMax H3 de 15 s) só toca em CRÉDITOS (`-- --credits`,
+  `--credits=watch` já toca); antes do menu vem o splash do estúdio (`scripts/ui/splash.gd`, logo em
+  `assets/ui/studio_logo.png`, de `process_art.py studio_logo`), que `-- --no-intro` pula.
 - Música do menu: `python -I tools/build_music.py` e depois o SoundCraft normaliza (comando na docstring) →
   `assets/audio/music_menu.wav`. Volumes por canal em `Game.volume` (Music, SFX, UI), aplicados por `Sfx.apply_volumes`.
 - Treinamento (fase tutorial, `scripts/sim/tutorial.gd`, mapa `Missions.TUTORIAL`): `-- --tutorial`

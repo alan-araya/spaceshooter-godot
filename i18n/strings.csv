@@ -8,6 +8,7 @@ MENU_DIFFICULTY,DIFICULDADE: {d},DIFFICULTY: {d},DIFICULTAD: {d},DIFICULDADE: {d
 MENU_GFX,GRÁFICOS: {g},GRAPHICS: {g},GRÁFICOS: {g},GRÁFICOS: {g},GRAFIK: {g},グラフィック：{g},画质：{g}
 MENU_MANUAL,MANUAL DE CAMPO,FIELD MANUAL,MANUAL DE CAMPO,MANUAL DE CAMPO,FELDHANDBUCH,野戦マニュアル,野战手册
 MENU_QUIT,SAIR,QUIT,SALIR,SAIR,BEENDEN,終了,退出
+MENU_CREDITS,CRÉDITOS,CREDITS,CRÉDITOS,CRÉDITOS,CREDITS,クレジット,制作人员
 MENU_FOOTER,Méritos: {m},Merits: {m},Méritos: {m},Méritos: {m},Verdienst: {m},功績：{m},功勋：{m}
 MANUAL_BACK_TO_MENU,VOLTAR AO MENU,BACK TO MENU,VOLVER AL MENÚ,VOLTAR AO MENU,ZUM MENÜ,メニューに戻る,返回菜单
 MANUAL_START_MISSION,COMEÇAR MISSÃO,START MISSION,INICIAR MISIÓN,COMEÇAR MISSÃO,MISSION STARTEN,ミッション開始,开始任务
@@ -495,3 +496,8 @@ TOAST_REACTOR_CHARGING,CRISTAL NO REATOR — SEGUREM A BASE POR {s} S!,CRYSTAL I
 END_REACTOR_LOST,O reator foi destruído.,The reactor was destroyed.,El reactor fue destruido.,O reator foi destruído.,Der Reaktor wurde zerstört.,リアクターが破壊された。,反应堆被摧毁了。
 TOAST_BEACH_CLEAR,PRAIA LIMPA — AGORA O REFORÇO SAI DO NAVIO ({r}),BEACH CLEAR — REINFORCEMENTS NOW COME FROM THE SHIP ({r}),PLAYA LIMPIA — AHORA EL REFUERZO SALE DEL BARCO ({r}),PRAIA LIMPA — AGORA O REFORÇO SAI DO NAVIO ({r}),STRAND FREI — VERSTÄRKUNG KOMMT JETZT VOM SCHIFF ({r}),浜を制圧 — 増援は船から来る（{r}）,海滩已肃清——援军改由船上提供（{r}）
 INTRO_SKIP,Qualquer tecla: pular,Any key: skip,Cualquier tecla: saltar,Qualquer tecla: saltar,Beliebige Taste: überspringen,任意のキーでスキップ,按任意键跳过
+SPLASH_BY,By Capturados Team with <3,By Capturados Team with <3,By Capturados Team with <3,By Capturados Team with <3,By Capturados Team with <3,By Capturados Team with <3,By Capturados Team with <3
+CREDITS_MADE_BY,Criado por,Created by,Creado por,Criado por,Entwickelt von,制作,制作
+CREDITS_STUDIO,Estúdio {name},Studio {name},Estudio {name},Estúdio {name},Studio {name},スタジオ {name},{name} 工作室
+CREDITS_WATCH_INTRO,ASSISTIR À ABERTURA,WATCH THE OPENING,VER LA APERTURA,VER A ABERTURA,INTRO ANSEHEN,オープニングを見る,观看开场影片
+CREDITS_GODOT,Feito com a Godot Engine (licença MIT),Made with Godot Engine (MIT license),Hecho con Godot Engine (licencia MIT),Feito com o Godot Engine (licença MIT),Erstellt mit der Godot Engine (MIT-Lizenz),Godot Engine で制作（MIT ライセンス）,使用 Godot Engine 制作（MIT 许可证）
