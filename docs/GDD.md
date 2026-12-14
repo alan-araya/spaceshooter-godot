@@ -52,17 +52,19 @@ a troca de arte 2D → 3D não toque na lógica (ver §8).
 Primeira vez (sem histórico de jogo): **[Quer fazer o treinamento?]** antes do menu → Fazer: Manual de campo →
 [Treinamento] → Missão 1 · Pular: [Briefing da Missão 1].
 
-Antes do menu toca a **abertura** (`assets/video/intro_game.ogv`, 30 s, live-action ultra-realista, como a abertura
-de um filme: naves descendo, desembarque, combate contra o enxame e a matriarca e, no horizonte, a caverna suprema
-com o raio do cristal). Qualquer tecla, botão ou clique
-pula. Não toca sem janela nem com `-- --no-intro`.
+Antes do menu aparece o **splash do estúdio** (3 s em fundo preto: logo da Capturados Team,
+`assets/ui/studio_logo.png`, e "By Capturados Team with <3"; `scripts/ui/splash.gd`). Qualquer tecla, botão ou clique
+adianta. Não aparece sem janela nem com `-- --no-intro`. A **abertura** (`assets/video/intro_game.ogv`, 15 s,
+live-action como a abertura de um filme: o comandante vê o enxame pela fresta do bunker, as naves de desembarque descem
+no deserto e o pelotão salta na poeira) só toca em **Créditos → Assistir à abertura**; no fim, volta aos créditos.
 
 ```
-[Abertura] → [Menu principal] ─┬─ Jogar ─┬─ Singleplayer (dificuldade) ──→ [Seleção de missão] → [Briefing] → [Jogo]
+[Splash] ──→ [Menu principal] ─┬─ Jogar ─┬─ Singleplayer (dificuldade) ──→ [Seleção de missão] → [Briefing] → [Jogo]
                               │         └─ Multiplayer (dificuldade) ─┬─ Neste PC (2–4) → [Seleção de missão] ...
                               │                                       └─ Em rede → [Rede] → [Sala] → [Jogo]
                               ├─ Opções ── Gráficos / Áudio / Idioma
                               ├─ Manual de campo
+                              ├─ Créditos ── links / Assistir à abertura (vídeo)
                               └─ Sair
                               [Jogo] ↔ [Pausa] → [Resultado] → Tentar de novo / Continuar (méritos) / Próxima
 ```
@@ -70,7 +72,11 @@ pula. Não toca sem janela nem com `-- --no-intro`.
 ### 3.1 Menu principal
 - Fundo: arte-chave (soldados contra o enxame num cânion ao entardecer), logotipo **ENXAME 2199** e, no canto
   superior direito, os **méritos** da carreira.
-- Opções: **Jogar**, **Opções**, **Manual de campo**, **Sair**. Esc/B volta uma tela.
+- Opções: **Jogar**, **Opções**, **Manual de campo**, **Créditos**, **Sair**. Esc/B volta uma tela.
+- **Créditos**: logo do estúdio, "Criado por Alan Araya", "Estúdio Capturados Team", botões que abrem no navegador o
+  site (capturados.dev), GitHub, LinkedIn e X, **Assistir à abertura** e a linha "Feito com a Godot Engine (licença
+  MIT)". Nomes e endereços ficam em `main.CREDITS_*`; as frases, no `strings.csv`. `-- --credits` abre a tela direto
+  (`--credits=watch` já começa o vídeo).
 - **Jogar** → **Singleplayer** (dificuldade Recruta / Soldado / Veterano com a descrição e as tropas do nível,
   e **Escolher missão** com 1 jogador) ou **Multiplayer** (a mesma dificuldade; **Neste PC**: 2, 3 ou 4 jogadores
   e **Escolher missão**; **Em rede**: a tela de rede, online por código de sala ou por IP). A dificuldade é uma só

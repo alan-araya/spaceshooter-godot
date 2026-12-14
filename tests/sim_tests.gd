@@ -204,6 +204,20 @@ func _test_intros() -> void:
 	check(IntroPlayer.path_for("m1") == "res://assets/video/intro_m1.ogv", "caminho do vídeo de intro")
 	check(not main._intro_allowed(), "sem janela, nenhuma intro deveria tocar")
 	check(L.t("INTRO_SKIP") != "INTRO_SKIP", "INTRO_SKIP sem texto")
+	# splash do estúdio antes do menu; o filme de abertura só toca em CRÉDITOS
+	check(ResourceLoader.exists(Splash.LOGO), "logo do estúdio (assets/ui/studio_logo.png)")
+	check(IntroPlayer.has_video("game"), "filme de abertura (assets/video/intro_game.ogv)")
+	check(L.t("SPLASH_BY").contains("<3"), "SPLASH_BY sem o coração")
+	main.show_credits()
+	check(main.screen == main.Screen.CREDITS, "CRÉDITOS: tela não abriu")
+	var btns: Array = main.ui.find_children("*", "Button", true, false)
+	check(btns.size() == main.CREDITS_LINKS.size() + 2, "CRÉDITOS: links + abertura + voltar (%d botões)" % btns.size())
+	var watch: Button = btns[main.CREDITS_LINKS.size()]
+	check(not watch.disabled, "CRÉDITOS: botão da abertura desligado")
+	for link in main.CREDITS_LINKS:
+		check(String(link[1]).begins_with("https://"), "CRÉDITOS: link sem https: %s" % link[1])
+	main._clear_ui()
+	main.screen = main.Screen.MENU
 
 
 func _test_flowfield() -> void:

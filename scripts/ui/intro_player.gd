@@ -1,6 +1,7 @@
 class_name IntroPlayer
 extends Control
-## VÍDEO DE ABERTURA (antes do menu) e de "carregamento" das missões com intro (só um jogador, fora da rede):
+## FILME DE ABERTURA (só na tela CRÉDITOS; antes do menu vem o splash do estúdio) e vídeos de "carregamento" das
+## missões com intro (só um jogador, fora da rede):
 ## tela cheia, toca uma vez e some. Qualquer tecla, botão do controle ou clique pula (depois de 0,4 s, para o toque
 ## que abriu o vídeo não pular na hora). Os vídeos ficam em res://assets/video/intro_<nome>.ogv (Theora; gerados no
 ## fal.ai pelo tools/fal_video.py e convertidos com ffmpeg). O vídeo não tem texto: a legenda virá por chave de i18n.

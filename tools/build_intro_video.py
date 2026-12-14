@@ -70,7 +70,9 @@ def build(name: str) -> None:
     frames = work / "_frames"
     shutil.rmtree(frames, ignore_errors=True)
     frames.mkdir()
-    vf = f"scale=1280:720:flags=lanczos,fade=t=in:st=0:d=0.4,fade=t=out:st={d - 0.6:.2f}:d=0.6"
+    # cobre 1280x720 e corta o que sobrar (o H3 sai em 1344x768, um pouco mais alto que 16:9: nada de esticar)
+    vf = ("scale=1280:720:force_original_aspect_ratio=increase:flags=lanczos,crop=1280:720,"
+          f"fade=t=in:st=0:d=0.4,fade=t=out:st={d - 0.6:.2f}:d=0.6")
     run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vf", vf, "-r", "24", "-q:v", "2", str(frames / "%04d.jpg")])
     faded = work / "_audio_final.wav"
     if has_audio:

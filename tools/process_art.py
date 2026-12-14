@@ -401,10 +401,30 @@ def do_support_bar():
     print("  -> art_src/codex/support_bar/support_icons_clean.png (4 x 256)")
 
 
+def do_studio_logo():
+    """Logo do estúdio (Capturados Team, Codex, fundo magenta) para o splash e a tela CRÉDITOS:
+    assets/ui/studio_logo.png com fundo transparente, 1024 px de largura."""
+    a = chroma_key(load_rgba(SRC / "studio_logo" / "capturados-team-logo-magenta.png"))
+    x0, y0, x1, y1 = bbox(a[..., 3])
+    pad = 8
+    h, w = a.shape[:2]
+    a = a[max(0, y0 - pad):min(h, y1 + pad), max(0, x0 - pad):min(w, x1 + pad)]
+    # restos de magenta nos cantos dos vãos das letras (o logo não tem rosa: violeta, ciano e laranja)
+    left = (a[..., 0] > 0.6) & (a[..., 2] > 0.47) & (a[..., 1] < 0.35)
+    a[left, 3] = 0.0
+    img = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), "RGBA")
+    nh = round(img.height * 1024 / img.width)
+    img = img.resize((1024, nh), Image.Resampling.LANCZOS)
+    out = OUT.parent / "ui"
+    out.mkdir(parents=True, exist_ok=True)
+    img.save(out / "studio_logo.png")
+    print(f"  -> assets/ui/studio_logo.png 1024x{nh}")
+
+
 TASKS = {
     "soldier": do_soldier, "bug": do_bug, "mother": do_mother, "nest": do_nest,
     "terrain": do_terrain, "support": do_support, "title": do_title, "tutorial": do_tutorial,
-    "icon": do_icon, "support_bar": do_support_bar,
+    "icon": do_icon, "support_bar": do_support_bar, "studio_logo": do_studio_logo,
 }
 
 if __name__ == "__main__":
