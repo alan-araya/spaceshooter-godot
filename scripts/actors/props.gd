@@ -156,6 +156,19 @@ func setup_switch(w: World, x: Vector2) -> void:
 	add_child(glow_sprite)
 
 
+## Bandeira de avanço do desembarque ('B'): é um "relé" (fica parado em cima até fincar); fincada, a cabeça de
+## praia avança para ela (World._plant_beachhead).
+func setup_flag(w: World, x: Vector2) -> void:
+	world = w
+	kind = "flag"
+	material = Art.flat_material()
+	position = x
+	r = 12.0
+	sprite = Sprite2D.new()
+	add_child(sprite)
+	Art.apply(sprite, "flag")
+
+
 func tick(dt: float) -> void:
 	t += dt
 	if flash > 0.0:
@@ -246,13 +259,17 @@ func sync_visual() -> void:
 		"switch":
 			glow_sprite.modulate = Color(0.45, 1.0, 0.4) if active else Color(1.0, 0.35, 0.28)
 			queue_redraw()
+		"flag":
+			sprite.frame = 1 if active else 0
+			sprite.skew = sin(t * 3.0) * 0.05 if active else 0.0
+			queue_redraw()
 
 
 func _draw() -> void:
 	match kind:
 		"wall", "gate":
 			_draw_wall()
-		"switch":
+		"switch", "flag":
 			_draw_switch()
 		"generator":
 			if world != null and not world.convoy_path.is_empty() and not dead:
@@ -290,6 +307,11 @@ func _draw_wall() -> void:
 	var hpk := 1.0
 	if g.max_hp[cell] > 0.0:
 		hpk = g.hp[cell] / g.max_hp[cell]
+	# praia: muro solto (sem vizinho) é um ouriço, vigas de aço cruzadas; o cuspe para nele como num muro
+	if world.mission.get("theme", "") == "beach" and not sandbag and kind == "wall" \
+			and not (_wall_at(cx - 1, cy) or _wall_at(cx + 1, cy) or _wall_at(cx, cy - 1) or _wall_at(cx, cy + 1)):
+		_draw_hedgehog(hpk)
+		return
 	var ts := float(Bal.TILE)
 	var hs := ts * 0.5
 	var tex := Art.lit("sandbags" if sandbag else "walls")
@@ -341,6 +363,20 @@ func _draw_wall() -> void:
 
 
 ## O relé é sprite; aqui só o arco de progresso enquanto o comandante religa.
+## Ouriço de praia: 3 vigas cruzadas enferrujadas com sombra; amassa com o dano.
+func _draw_hedgehog(hpk: float) -> void:
+	draw_circle(Vector2(2, 9), 13.0, Color(0, 0, 0, 0.22))
+	var sag := (1.0 - hpk) * 5.0
+	var beams := [[Vector2(-12, -14 + sag), Vector2(12, 8)], [Vector2(12, -14), Vector2(-12, 8 - sag * 0.5)],
+		[Vector2(0, -19 + sag), Vector2(0, 10)]]
+	for bm in beams:
+		draw_line(bm[0], bm[1], Color("2a1a12"), 7.0)
+		draw_line(bm[0], bm[1], Color("94522c").darkened(0.3 * (1.0 - hpk)), 4.0)
+		draw_line(bm[0] + Vector2(-1, -1), bm[1] + Vector2(-1, -1), Color(1.0, 0.75, 0.5, 0.35), 1.0)
+	if flash > 0.0:
+		draw_circle(Vector2(0, -4), 12.0, Color(1, 1, 1, 0.25))
+
+
 func _draw_switch() -> void:
 	if not active and progress > 0.0:
 		draw_arc(Vector2.ZERO, 18.0, -PI / 2.0, -PI / 2.0 + TAU * progress, 24, Color("7dff6b"), 3.0)

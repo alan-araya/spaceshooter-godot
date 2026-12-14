@@ -94,6 +94,10 @@ func _kind(cx: int, cy: int) -> int:
 	if g.kind[i] == Grid.ROCK:
 		return 1
 	if world.walls.has(i):
+		# ouriço de praia (muro solto no tema beach) não tem volume de muro: a sombra dele é desenhada no Prop
+		if world.mission.get("theme", "") == "beach" and not world.walls[i].sandbag and not (world.walls.has(i - 1) \
+				or world.walls.has(i + 1) or world.walls.has(i - g.cols) or world.walls.has(i + g.cols)):
+			return 0
 		return 2
 	return 0
 
@@ -124,7 +128,8 @@ func _draw_units() -> void:
 	for rb in world.robots:
 		_flat(rb, d * 12.0)
 	for b in world.bugs:
-		_flat(b, d * (14.0 if b.kind == "mother" else (9.0 if b.kind == "sentinel" else 6.0)))
+		if b.visible: # (escondido na névoa: sem sombra entregando)
+			_flat(b, d * (14.0 if b.kind == "mother" else (9.0 if b.kind == "sentinel" else 6.0)))
 	units.draw_set_transform_matrix(Transform2D.IDENTITY)
 	var gen = world.generator
 	if gen != null and not gen.dead and not world.convoy_path.is_empty():

@@ -4,7 +4,8 @@ extends RefCounted
 ## O World chama tick() a cada quadro; cada passo cria o que precisa (insetos, ninho, itens, flores) e termina
 ## quando o jogador faz o que foi pedido. O HUD lê step/title/text/keys/target para o cartão e o marcador.
 ## Tudo em posições fixas do mapa e sem world.rng: o roteiro é sempre o mesmo.
-## Só no modo local (não existe no lobby de rede).
+## Também em co-op (neste PC ou em rede, escolhido no lobby): cada comandante recebe um pelotão no passo 3 e o
+## passo conta quando QUALQUER comandante cumpre. Em rede só o host roda o roteiro; o snapshot leva passo e marcador.
 
 ## Cada passo: id (lógica em _enter/_check), chaves de texto em i18n/strings.csv (TUT_<ID>_TITLE, _TEXT, _KEYS).
 const STEPS := ["move", "shoot", "squad", "follow", "lead", "attack", "grenade", "drops", "support", "flower",
@@ -102,8 +103,10 @@ func _enter() -> void:
 				_spawn_bug(_cell(c))
 		"squad":
 			target = _cell(CELL.squad)
-			for i in SQUAD.size():
-				world.spawn_soldier(_cell(SQUAD[i]), 0, 0.7 + i * 0.18)
+			for c in world.commanders: # um pelotão por jogador (deslocado para não pousar um em cima do outro)
+				var off := Vector2(c.pid % 2, c.pid / 2) * 14.0 - Vector2(7, 7) * float(mini(world.commanders.size() - 1, 1))
+				for i in SQUAD.size():
+					world.spawn_soldier(_cell(SQUAD[i]) + off, c.pid, 0.7 + i * 0.18 + c.pid * 0.1)
 			world.sfx("engine", target.x)
 		"lead":
 			target = _cell(CELL.lead)

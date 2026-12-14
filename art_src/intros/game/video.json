@@ -1,0 +1,16 @@
+{
+ "endpoint": "bytedance/seedance-2.5/reference-to-video",
+ "request_id": "01a27068-9cfa-7e00-923d-67f57fa88bd4",
+ "seed": 1933216333,
+ "duration": "30",
+ "resolution": "720p",
+ "panels": [
+  "ref_1_soldier.png",
+  "ref_2_spider.png",
+  "ref_3_matriarch.png",
+  "ref_4_dropship.png",
+  "ref_5_hive.png",
+  "ref_6_landscape.png"
+ ],
+ "video_url": "https://v3b.fal.media/files/b/0ab64872/WcHldgMpA1pHXvsnrpd6P_video.mp4"
+}
