@@ -41,6 +41,12 @@ enum Screen { MENU, SELECT, BRIEFING, PLAYING, PAUSED, RESULT, NET_MENU, LOBBY, 
 ## Missões com vídeo de "carregamento" (assets/video/intro_<id>.ogv): a primeira e as mais complexas.
 const MISSION_INTROS := ["m1", "me", "mf", "mg"]
 ## CRÉDITOS: autor, estúdio e links (nomes próprios e endereços, não frases: ficam fora do strings.csv).
+# briefing e lobby: colunas laterais sobre a arte da missão (tela de 1280x720)
+const SIDE_MARGIN := 24.0
+const BRIEF_W := 600.0
+const LOBBY_W := 400.0
+const PANEL_PAD := Vector2(44, 28) # margens internas do PanelContainer do tema (UiKit._box)
+
 const CREDITS_AUTHOR := "Alan Araya"
 const CREDITS_STUDIO_NAME := "Capturados Team"
 const CREDITS_LINKS := [
@@ -726,39 +732,109 @@ func _select_back_go() -> void:
 		show_single()
 
 
-func _briefing_lines(v: VBoxContainer, mission_index: int, difficulty: String, players: int) -> void:
-	var m := Missions.get_mission(mission_index)
+## Ilustração da missão (assets/ui/briefing/<id>.webp, de tools/process_art.py briefing); o treinamento usa a do manual.
+static func mission_art_path(mission_index: int) -> String:
 	if mission_index == Missions.TUTORIAL_INDEX:
-		v.add_child(UiKit.label(L.t(m.name).to_upper(), 28, UiKit.AMBER))
-		v.add_child(UiKit.label(L.t("LOBBY_TUTORIAL_TEXT"), 17))
+		return "res://assets/ui/tutorial_welcome.png"
+	return "res://assets/ui/briefing/%s.webp" % Missions.get_mission(mission_index).id
+
+
+## Fundo do briefing e do lobby: a arte da missão na tela inteira, escurecida do lado do texto (a cena fica à
+## direita, de propósito). Sem o arquivo, cai na capa do jogo.
+func _mission_background(root: Control, mission_index: int) -> void:
+	var path := mission_art_path(mission_index)
+	if not ResourceLoader.exists(path):
+		_background(root)
+		return
+	var art := TextureRect.new()
+	art.name = "MissionArt"
+	art.texture = load(path)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR # ilustração reduzida: suavizar
+	UiKit.full_rect(art)
+	root.add_child(art)
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 0.65])
+	grad.colors = PackedColorArray([Color(0, 0, 0, 0.6), Color(0, 0, 0, 0.35), Color(0, 0, 0, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 256
+	tex.height = 4
+	var shade := TextureRect.new()
+	shade.texture = tex
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	UiKit.full_rect(shade)
+	root.add_child(shade)
+
+
+## Coluna encostada na esquerda (ou direita) da tela, centrada na vertical.
+func _side_box(root: Control, width: float, right: bool = false) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 10)
+	box.position = Vector2(1280.0 - SIDE_MARGIN - width if right else SIDE_MARGIN, SIDE_MARGIN)
+	box.size = Vector2(width, 720.0 - 2.0 * SIDE_MARGIN)
+	root.add_child(box)
+	return box
+
+
+## Textos do briefing num painel de BRIEF_W, com quebra de linha. Se passar de `max_h` (idioma comprido, 4
+## jogadores), a letra diminui até caber.
+func _briefing_panel(box: Control, mission_index: int, difficulty: String, players: int, max_h: float) -> void:
+	var v := _panel(box, BRIEF_W)
+	v.add_theme_constant_override("separation", 7)
+	for body in [17, 16, 15, 14, 13]:
+		for c in v.get_children():
+			v.remove_child(c)
+			c.queue_free()
+		_briefing_lines(v, mission_index, difficulty, players, body)
+		if v.get_combined_minimum_size().y + PANEL_PAD.y <= max_h:
+			break
+
+
+func _briefing_lines(v: VBoxContainer, mission_index: int, difficulty: String, players: int, body: int) -> void:
+	var m := Missions.get_mission(mission_index)
+	var w := BRIEF_W - PANEL_PAD.x
+	if mission_index == Missions.TUTORIAL_INDEX:
+		v.add_child(UiKit.paragraph(L.t(m.name).to_upper(), w, 28, UiKit.AMBER))
+		v.add_child(UiKit.paragraph(L.t("LOBBY_TUTORIAL_TEXT"), w, body))
 	else:
-		v.add_child(UiKit.label(L.t("BRIEF_TITLE", {n = mission_index + 1, name = L.t(m.name).to_upper()}), 28, UiKit.AMBER))
+		v.add_child(UiKit.paragraph(L.t("BRIEF_TITLE", {n = mission_index + 1, name = L.t(m.name).to_upper()}), w, 28, UiKit.AMBER))
 	for line in m.briefing:
-		v.add_child(UiKit.label(L.t(line), 17))
-	v.add_child(UiKit.label(L.t("BRIEF_OBJECTIVE", {text = "@" + m.objective.text}), 17, Color("9fe8ff")))
+		v.add_child(UiKit.paragraph(L.t(line), w, body))
+	v.add_child(UiKit.paragraph(L.t("BRIEF_OBJECTIVE", {text = "@" + m.objective.text}), w, body, Color("9fe8ff")))
 	var d: Dictionary = Bal.DIFFICULTY[difficulty]
-	v.add_child(UiKit.label(L.t("BRIEF_FOOTER", {t = d.troops, d = "@" + d.label, p = players}), 15, UiKit.DIM))
+	v.add_child(UiKit.paragraph(L.t("BRIEF_FOOTER", {t = d.troops, d = "@" + d.label, p = players}), w, body - 2, UiKit.DIM))
 	if players > 1:
 		var extra := players - 1
 		var swarm: float = 1.0 + float(Bal.PLAYER_SCALE.spawn) * extra
 		var cap := roundi(Bal.MOTHER.max_alive * (1.0 + float(Bal.PLAYER_SCALE.mothers) * extra))
-		v.add_child(UiKit.label(L.t("BRIEF_SCALE", {p = players, s = "%.1f" % swarm, m = cap}), 15, Color("ff9f43")))
+		v.add_child(UiKit.paragraph(L.t("BRIEF_SCALE", {p = players, s = "%.1f" % swarm, m = cap}), w, body - 2, Color("ff9f43")))
 	if not Net.is_online():
 		var dev := InputSetup.describe(players)
+		var grid := GridContainer.new() # 2+ jogadores: duas colunas
+		grid.columns = 1 if dev.size() == 1 else 2
+		grid.add_theme_constant_override("h_separation", 12)
+		grid.add_theme_constant_override("v_separation", 4)
+		v.add_child(grid)
+		var cw := w if dev.size() == 1 else (w - 12.0) / 2.0
 		for pid in dev.size():
-			v.add_child(UiKit.label(L.t("BRIEF_DEVICES", {p = pid + 1, devices = dev[pid]}), 15, Bal.PLAYER_COLORS[pid]))
+			grid.add_child(UiKit.paragraph(L.t("BRIEF_DEVICES", {p = pid + 1, devices = dev[pid]}), cw, body - 2, Bal.PLAYER_COLORS[pid]))
 
 
 func show_briefing() -> void:
 	screen = Screen.BRIEFING
 	var root := _screen_root()
-	_background(root)
-	var box := _center_box(root)
-	var v := _panel(box, 820)
-	_briefing_lines(v, Game.mission_index, Game.difficulty, Game.players)
-	var go := UiKit.button(L.t("BRIEF_START"), _begin_from_briefing, 820)
-	box.add_child(go)
-	box.add_child(UiKit.button(L.t("BACK"), show_select, 820))
+	_mission_background(root, Game.mission_index)
+	var box := _side_box(root, BRIEF_W)
+	_briefing_panel(box, Game.mission_index, Game.difficulty, Game.players, box.size.y - 56.0)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var go := UiKit.button(L.t("BRIEF_START"), _begin_from_briefing, int(BRIEF_W) - 210)
+	row.add_child(go)
+	row.add_child(UiKit.button(L.t("BACK"), show_select, 200))
 	go.grab_focus.call_deferred()
 
 
@@ -903,18 +979,22 @@ func show_lobby() -> void:
 	screen = Screen.LOBBY
 	_end_world()
 	var root := _screen_root()
-	_background(root)
-	var box := _center_box(root)
-	var v := _panel(box, 860)
+	_mission_background(root, Net.lobby_mission)
+	# à esquerda, a missão; à direita, a sala e os botões; no meio aparece a arte
+	var left := _side_box(root, BRIEF_W)
+	_briefing_panel(left, Net.lobby_mission, Net.lobby_difficulty, maxi(1, Net.player_count()), left.size.y)
+	var box := _side_box(root, LOBBY_W, true)
+	var v := _panel(box, LOBBY_W)
+	var w := LOBBY_W - PANEL_PAD.x
 	var title := L.t("LOBBY_TITLE_HOST") if Net.is_host() else L.t("LOBBY_TITLE")
-	v.add_child(UiKit.label(title, 30, UiKit.AMBER))
+	v.add_child(UiKit.paragraph(title, w, 26, UiKit.AMBER))
 	if Net.is_host() and Net.room_code != "":
-		v.add_child(UiKit.label(L.t("LOBBY_ROOM_CODE", {code = Net.room_code}), 30, Color("9fe8ff")))
-		v.add_child(UiKit.label(L.t("LOBBY_ROOM_HELP"), 15, UiKit.DIM))
+		v.add_child(UiKit.paragraph(L.t("LOBBY_ROOM_CODE", {code = Net.room_code}), w, 26, Color("9fe8ff")))
+		v.add_child(UiKit.paragraph(L.t("LOBBY_ROOM_HELP"), w, 15, UiKit.DIM))
 	elif Net.is_host():
 		var ips := Net.local_addresses()
 		var ip_txt := ", ".join(ips) if not ips.is_empty() else L.t("LOBBY_NO_LAN")
-		v.add_child(UiKit.label(L.t("LOBBY_MY_IP", {ip = ip_txt, port = Net.DEFAULT_PORT}), 16, Color("9fe8ff")))
+		v.add_child(UiKit.paragraph(L.t("LOBBY_MY_IP", {ip = ip_txt, port = Net.DEFAULT_PORT}), w, 16, Color("9fe8ff")))
 	# jogadores
 	var by_pid := {}
 	for id in Net.roster:
@@ -925,13 +1005,11 @@ func show_lobby() -> void:
 			txt += L.t("LOBBY_HOST") if by_pid[pid] == 1 else L.t("LOBBY_PLAYER")
 			if pid == Net.my_pid and Net.roster.has(multiplayer.get_unique_id()):
 				txt += L.t("LOBBY_YOU")
-			v.add_child(UiKit.label(txt, 18, Bal.PLAYER_COLORS[pid]))
+			v.add_child(UiKit.paragraph(txt, w, 18, Bal.PLAYER_COLORS[pid]))
 		else:
 			v.add_child(UiKit.label(txt + L.t("LOBBY_FREE"), 18, UiKit.DIM))
 	if Net.is_client() and Net.roster.is_empty():
 		v.add_child(UiKit.label(L.t("LOBBY_CONNECTING"), 16, UiKit.DIM))
-	v.add_child(UiKit.label(" ", 6))
-	_briefing_lines(v, Net.lobby_mission, Net.lobby_difficulty, maxi(1, Net.player_count()))
 	var first: Button = null
 	if Net.is_host():
 		var next_mission := func() -> void: # ... → última missão → TREINAMENTO → missão 1 → ...
@@ -942,16 +1020,13 @@ func show_lobby() -> void:
 		var next_diff := func() -> void:
 			var i := Bal.DIFFICULTY_ORDER.find(Net.lobby_difficulty)
 			Net.set_lobby(Net.lobby_mission, Bal.DIFFICULTY_ORDER[(i + 1) % Bal.DIFFICULTY_ORDER.size()])
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		box.add_child(row)
-		row.add_child(UiKit.button(L.t("LOBBY_NEXT_MISSION"), next_mission, 425))
-		row.add_child(UiKit.button(L.t("LOBBY_NEXT_DIFF"), next_diff, 425))
-		first = UiKit.button(L.t("LOBBY_START_MANY", {n = Net.player_count()}) if Net.player_count() > 1 else L.t("LOBBY_START_ONE"), func(): Net.start_game(randi()), 860)
+		box.add_child(UiKit.button(L.t("LOBBY_NEXT_MISSION"), next_mission, int(LOBBY_W)))
+		box.add_child(UiKit.button(L.t("LOBBY_NEXT_DIFF"), next_diff, int(LOBBY_W)))
+		first = UiKit.button(L.t("LOBBY_START_MANY", {n = Net.player_count()}) if Net.player_count() > 1 else L.t("LOBBY_START_ONE"), func(): Net.start_game(randi()), int(LOBBY_W))
 		box.add_child(first)
 	else:
-		box.add_child(UiKit.label(L.t("LOBBY_WAIT_HOST"), 18, UiKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-	var leave := UiKit.button(L.t("LOBBY_LEAVE"), show_net_menu.bind(""), 860)
+		v.add_child(UiKit.paragraph(L.t("LOBBY_WAIT_HOST"), w, 18))
+	var leave := UiKit.button(L.t("LOBBY_LEAVE"), show_net_menu.bind(""), int(LOBBY_W))
 	box.add_child(leave)
 	(first if first != null else leave).grab_focus.call_deferred()
 

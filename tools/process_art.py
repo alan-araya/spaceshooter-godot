@@ -421,10 +421,36 @@ def do_studio_logo():
     print(f"  -> assets/ui/studio_logo.png 1024x{nh}")
 
 
+def do_briefing():
+    """Ilustrações das missões (fundo do briefing e do lobby): art_src/codex/briefing/<id>.png -> 1600x900 em
+    assets/ui/briefing/<id>.webp. Os prompts estão ao lado (prompt_<id>.md); a cena fica à direita da imagem
+    porque o painel de texto cobre a esquerda. O .import usa compressão com perdas (o padrão sem perdas pesaria
+    ~2 MB por imagem no build)."""
+    out = OUT.parent / "ui" / "briefing"
+    out.mkdir(parents=True, exist_ok=True)
+    for src in sorted((SRC / "briefing").glob("*.png")):
+        img = Image.open(src).convert("RGB")
+        w, h = img.size
+        if w * 9 > h * 16:
+            cw, ch = h * 16 // 9, h
+        else:
+            cw, ch = w, w * 9 // 16
+        x, y = (w - cw) // 2, (h - ch) // 2
+        img = img.crop((x, y, x + cw, y + ch)).resize((1600, 900), Image.Resampling.LANCZOS)
+        dst = out / (src.stem + ".webp")
+        img.save(dst, quality=92, method=6)
+        imp = out / (dst.name + ".import")
+        if not imp.exists():
+            imp.write_text('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\n'
+                           'compress/mode=1\ncompress/lossy_quality=0.9\n', encoding="utf-8", newline="\n")
+        print("  -> assets/ui/briefing/%s 1600x900 (%d KB)" % (dst.name, dst.stat().st_size // 1024))
+
+
 TASKS = {
     "soldier": do_soldier, "bug": do_bug, "mother": do_mother, "nest": do_nest,
     "terrain": do_terrain, "support": do_support, "title": do_title, "tutorial": do_tutorial,
     "icon": do_icon, "support_bar": do_support_bar, "studio_logo": do_studio_logo,
+    "briefing": do_briefing,
 }
 
 if __name__ == "__main__":

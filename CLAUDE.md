@@ -45,7 +45,9 @@ Leia `docs/GDD.md` antes de mudar regras, telas ou assets.
 - Assets das fases de cristal (sentinela, altar, cristais, teia, sacos de areia, chão/rocha da caverna e do templo):
   `python -I tools/build_cave_assets.py [nomes]` (guia em `docs/ideias/ASSETS_FASES_D_E.md`). Desembarque (lancha,
   arqueira, poleiro e casamata do Codex em `art_src/codex/`; bandeira por código): `python -I tools/build_landing_assets.py`.
-- Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar|studio_logo]`
+- Arte: `python -I tools/process_art.py [soldier|bug|mother|nest|terrain|support|title|tutorial|icon|support_bar|studio_logo|briefing]`
+  (`briefing`: arte de cada missão, `art_src/codex/briefing/<id>.png` + `prompt_<id>.md` →
+  `assets/ui/briefing/<id>.webp`; missão nova precisa da sua, o teste `_test_briefing_layout` cobra)
   (`support_bar`: ícones da barra de apoio; a redução final para 64 px é no PhotoCraft, veja a docstring)
   (`icon` gera `icon.png` e `icon.ico` na raiz).
 - Build de Windows (.exe com o jogo embutido + DLL do WebRTC ao lado; tela cheia, ícone): `bash tools/build_windows.sh <pasta> [commit]`. Usa o preset

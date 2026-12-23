@@ -56,6 +56,7 @@ func run(m: Node) -> void:
 		return
 	_test_missions_valid()
 	_test_intros()
+	_test_briefing_layout()
 	_test_flowfield()
 	for i in Missions.count():
 		_test_mission_runs(i)
@@ -216,6 +217,39 @@ func _test_intros() -> void:
 	check(not watch.disabled, "CRÉDITOS: botão da abertura desligado")
 	for link in main.CREDITS_LINKS:
 		check(String(link[1]).begins_with("https://"), "CRÉDITOS: link sem https: %s" % link[1])
+	main._clear_ui()
+	main.screen = main.Screen.MENU
+
+
+## Briefing e lobby cabem na tela (1280x720) em todos os idiomas, missões e números de jogadores: uma frase sem
+## quebra de linha esticava o painel para fora. Cada missão tem a própria arte.
+func _test_briefing_layout() -> void:
+	var lang0: String = Game.language
+	var idx0: int = Game.mission_index
+	var players0: int = Game.players
+	var smallest := 99
+	for i in Missions.count():
+		var art: String = main.mission_art_path(i)
+		check(ResourceLoader.exists(art), "briefing sem arte: %s" % art)
+	check(ResourceLoader.exists(main.mission_art_path(Missions.TUTORIAL_INDEX)), "lobby do treinamento sem arte")
+	for lang in Game.LANGUAGES:
+		Game.set_language(lang)
+		for i in Missions.count():
+			for n in [1, 4]:
+				Game.mission_index = i
+				Game.players = n
+				main.show_briefing()
+				var tag := "briefing %s %s %dP" % [lang, Missions.get_mission(i).id, n]
+				var col: VBoxContainer = main.ui.find_children("*", "VBoxContainer", false, false)[0]
+				var need := col.get_combined_minimum_size()
+				check(need.x <= main.BRIEF_W + 0.5, "%s: %d px de largura" % [tag, need.x])
+				check(need.y <= col.size.y + 0.5, "%s: %d px de altura (cabem %d)" % [tag, need.y, col.size.y])
+				for l in main.ui.find_children("*", "Label", true, false):
+					smallest = mini(smallest, (l as Label).get_theme_font_size("font_size"))
+	print("  briefing: menor letra usada = %d px" % smallest)
+	Game.set_language(lang0)
+	Game.mission_index = idx0
+	Game.players = players0
 	main._clear_ui()
 	main.screen = main.Screen.MENU
 
