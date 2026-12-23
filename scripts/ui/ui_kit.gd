@@ -95,6 +95,16 @@ static func label(text: String, size: int = 18, color: Color = TEXT, align: Hori
 	return l
 
 
+## Texto que quebra a linha dentro de `width`. Use em toda frase longa: uma `label` comum não quebra e estica o
+## painel para fora da tela. A largura já fica aplicada, então a altura pode ser medida na hora (sem esperar o layout).
+static func paragraph(text: String, width: float, size: int = 18, color: Color = TEXT) -> Label:
+	var l := label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(width, 0)
+	l.size = Vector2(width, 0)
+	return l
+
+
 static func button(text: String, cb: Callable, min_w: int = 360) -> Button:
 	var b := Button.new()
 	b.text = text

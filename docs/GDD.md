@@ -142,6 +142,12 @@ no deserto e o pelotão salta na poeira) só toca em **Créditos → Assistir à
 - Mostra os **pontos de mérito** totais.
 
 ### 3.3 Briefing
+Fundo: a ilustração da missão na tela inteira (`assets/ui/briefing/<id>.webp`, 1600×900, uma por missão; o
+treinamento usa a do manual). A cena fica à direita da imagem; os textos ficam num painel de 600 px à esquerda, com
+quebra de linha (`UiKit.paragraph`), e a letra diminui se o idioma ou o número de jogadores pedir. O lobby de rede usa
+a mesma arte: missão à esquerda, sala e botões à direita. O teste `_test_briefing_layout` confere que tudo cabe em
+1280×720 nos 7 idiomas, em todas as missões, com 1 e com 4 jogadores, e que nenhuma missão está sem arte.
+
 - Painel com o nome da missão, 3–5 linhas de texto, o objetivo e as tropas iniciais.
 - "Pressione FOGO para começar".
 - **Vídeo de carregamento** (só um jogador, fora da rede): nas missões de `main.MISSION_INTROS` (m1 Queda Quente,
